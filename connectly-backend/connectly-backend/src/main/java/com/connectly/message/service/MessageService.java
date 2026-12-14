@@ -20,6 +20,8 @@ public class MessageService {
     public record ReceiptChanged(long sender, Receipt receipt) {}
     public record TypingChanged(long peer, TypingIndicator indicator) {}
 
+    public record MediaMessage(long id, long recipient) {}
+
     public record Saved(Text message, long recipient, boolean firstSend) {}
 
     private final MessageRepository messages;
@@ -39,16 +41,21 @@ public class MessageService {
         this.events = events;
     }
 
-    @Transactional
-    public Text send(long sender, Send input) {
+    private long authorizeSend(long sender, long conversationId) {
         if (!limiter.allow(sender)) {
             throw new RequestFailure(TOO_MANY_REQUESTS, "Send limit reached.");
         }
-        long recipient = conversations.peerForMember(input.conversationId(), sender);
+        long recipient = conversations.peerForMember(conversationId, sender);
         users.lockPair(sender, recipient);
         if (blocks.isBlockedEitherWay(sender, recipient)) {
             throw new RequestFailure(FORBIDDEN, "Messaging unavailable.");
         }
+        return recipient;
+    }
+
+    @Transactional
+    public Text send(long sender, Send input) {
+        long recipient = authorizeSend(sender, input.conversationId());
         var inserted = messages.insert(sender, input);
         var saved = inserted.orElseGet(() -> messages.existing(sender, input));
         if (inserted.isPresent()) {
@@ -56,6 +63,15 @@ public class MessageService {
         }
         events.publishEvent(new Saved(saved, recipient, inserted.isPresent()));
         return saved;
+    }
+
+    @Transactional
+    public MediaMessage createMedia(long sender, long conversationId, boolean video) {
+        long peer = authorizeSend(sender, conversationId);
+        long id = messages.insertMedia(conversationId, sender, video ? "VIDEO" : "IMAGE",
+                java.util.UUID.randomUUID().toString());
+        messages.addReceipt(id, peer);
+        return new MediaMessage(id, peer);
     }
 
     @Transactional

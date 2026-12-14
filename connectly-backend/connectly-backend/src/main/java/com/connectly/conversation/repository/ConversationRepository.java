@@ -69,7 +69,8 @@ public class ConversationRepository {
         String range = afterId != null ? " AND m.id > ?" : beforeId != null ? " AND m.id < ?" : "";
         String order = afterId != null ? " ORDER BY m.id ASC LIMIT ?" : " ORDER BY m.id DESC LIMIT ?";
         String sql = """
-                SELECT m.id, m.conversation_id, m.sender_id, m.message_type, m.content, m.created_at, m.updated_at
+                SELECT m.id, m.conversation_id, m.sender_id, m.message_type, m.content, m.created_at, m.updated_at,
+                       (SELECT a.id FROM message_attachments a WHERE a.message_id = m.id LIMIT 1) AS media_id
                 FROM messages m
                 JOIN conversation_participants p ON p.conversation_id = m.conversation_id
                 WHERE p.user_id = ? AND m.conversation_id = ?
@@ -83,7 +84,8 @@ public class ConversationRepository {
         return query.param(count).query((rs, row) -> new MessageView(rs.getLong("id"),
                 rs.getLong("conversation_id"), rs.getLong("sender_id"), rs.getString("message_type"),
                 rs.getString("content"), rs.getTimestamp("created_at").toInstant(),
-                rs.getTimestamp("updated_at").toInstant())).list();
+                rs.getTimestamp("updated_at").toInstant(),
+                rs.getObject("media_id", Long.class))).list();
     }
 
     public Optional<Long> peer(long conversationId, long userId) {

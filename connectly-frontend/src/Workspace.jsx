@@ -1,4 +1,5 @@
-import {useReducer} from 'react'
+import Conversations from './Conversations'
+import {useReducer,useEffect} from 'react'
 import {Routes,Route,NavLink,Link} from 'react-router-dom'
 import {MessagesSquare,UsersRound,Inbox,LogOut} from 'lucide-react'
 import {Brand,Art} from './Brand'
@@ -8,14 +9,19 @@ import {logout} from './api'
 
 export default function Workspace({user}){
  const [rev,refresh]=useReducer(n=>n+1,0)
+ useEffect(()=>{
+ const poll=setInterval(()=>{if(!document.hidden)refresh()},15000)
+ window.addEventListener('focus',refresh)
+ return ()=>{clearInterval(poll);window.removeEventListener('focus',refresh)}
+ },[])
  return <main className="workspace">
- <nav><Brand/>{[['/',MessagesSquare,'Messages'],['/search',UsersRound,'Find people'],['/requests',Inbox,'Requests']].map(([path,Icon,label])=><NavLink key={path} to={path} title={label} aria-label={label}><Icon size={23}/></NavLink>)}
+ <nav><Brand/>{[['/',MessagesSquare,'Messages'],['/search',UsersRound,'Find people'],['/requests',Inbox,'Requests']].map(([path,Icon,label])=><NavLink key={path} className={({isActive})=>isActive||(path==='/'&&location.pathname.startsWith('/messages/'))?'active':''} to={path} title={label} aria-label={label}><Icon size={23}/></NavLink>)}
  <div className="self" title={'@'+user.username}><Avatar person={user}/></div>
  <button aria-label="Sign out" title="Sign out" onClick={()=>logout()}><LogOut size={21}/></button></nav>
  <aside><Routes>
  <Route path="search" element={<People/>}/>
  <Route path="requests" element={<Requests rev={rev} refresh={refresh}/>}/>
- <Route path="*" element={<h2>Messages</h2>}/>
+ <Route path="*" element={<Conversations user={user} rev={rev}/>}/>
  </Routes></aside>
  <section className="room"><Welcome user={user}/></section>
  </main>

@@ -1,0 +1,26 @@
+import {useState} from 'react'
+import {NavLink,Link} from 'react-router-dom'
+import {SquarePen,Image,Video} from 'lucide-react'
+import {Avatar,Finder,Notice,useData} from './ui'
+export const clock=time=>new Date(time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
+function stamp(time){
+const date=new Date(time)
+return date.toDateString()===new Date().toDateString()?clock(time):date.toLocaleDateString([],{month:'short',day:'numeric'})
+}
+function Preview({last,user}){
+ if(!last)return 'Start a conversation'
+ return <>{last.senderId===user.id?'You: ':''}{last.messageType==='IMAGE'?<><Image size={15}/> Photo</>:last.messageType==='VIDEO'?<><Video size={15}/> Video</>:last.preview}</>
+}
+export default function Conversations({user,rev,online}){
+const [filter,setFilter]=useState('')
+const {data,error}=useData('/conversations',rev)
+const visible=data?.filter(({peer})=>(peer.displayName+' '+peer.username).toLowerCase().includes(filter.trim().toLowerCase()))
+return <><div className="d-flex justify-content-between align-items-center"><h2>Messages</h2><Link className="icon" to="/search" aria-label="New conversation"><SquarePen/></Link></div>
+<Finder value={filter} change={setFilter} placeholder="Search conversations"/>
+<Notice error={error}/>
+{visible?.map(({id,peer,lastMessage:last,unreadCount:count,createdAt})=><NavLink className="person thread" key={id} to={'/messages/'+id}>
+<Avatar person={peer} online={online?.[peer.id]}/>
+<div className="grow"><strong>{peer.displayName}</strong><small className={count?'unread':''}><Preview last={last} user={user}/></small></div>
+<div className="stamp">{stamp(last?.createdAt||createdAt)}{count>0&&<b>{count}</b>}</div>
+</NavLink>)}</>
+}

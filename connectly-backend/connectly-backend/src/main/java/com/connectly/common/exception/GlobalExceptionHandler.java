@@ -26,7 +26,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> unexpected(Exception ex, HttpServletRequest request) {
-        logger.error("Unexpected request failure", ex);
+        logger.error("Unexpected request failure: " + ex.getClass().getSimpleName());
         return error(HttpStatus.INTERNAL_SERVER_ERROR, HttpHeaders.EMPTY, request, "An unexpected error occurred.");
     }
 
@@ -36,8 +36,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpStatusCode status, WebRequest request) {
         HttpServletRequest servletRequest = ((ServletWebRequest) request).getRequest();
         if (status.is5xxServerError()) {
-            logger.error("MVC request failure", ex);
+            logger.error("MVC request failure: " + ex.getClass().getSimpleName());
             return error(status, headers, servletRequest, "An unexpected error occurred.");
+        }
+        if (ex instanceof org.springframework.web.server.ResponseStatusException) {
+            String message = switch (status.value()) {
+                case 401 -> "Invalid credentials.";
+                case 409 -> "Username or email unavailable.";
+                case 429 -> "Too many login attempts. Try again later.";
+                default -> "Request failed.";
+            };
+            return error(status, headers, servletRequest, message);
         }
         boolean validation = ex instanceof MethodArgumentNotValidException
                 || ex instanceof HandlerMethodValidationException;

@@ -1,0 +1,37 @@
+*{box-sizing:border-box}
+:root{--ink:#201f38;--muted:#706f86;--purple:#5948de;--line:#e9e8f0;--soft:#f1efff}
+body{font: 500 15px/1.55 'Manrope Variable',sans-serif;color:var(--ink);margin:0}
+button,input,textarea{font:inherit;color:inherit}
+button{background:none;border:0}
+button:focus-visible,a:focus-visible{outline:3px solid #9c92fe;outline-offset:2px}
+a{color:var(--purple);font-weight:800;text-decoration:none}
+h1,h2,h3,h4{font-weight:800;letter-spacing:-.04em;margin:0}
+p,small{color:var(--muted)}
+.btn{font-weight:750;font-size:14px;border-radius:12px;padding:11px 16px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn-primary{--bs-btn-bg:var(--purple);--bs-btn-border-color:var(--purple);--bs-btn-hover-bg:#4938c5;--bs-btn-hover-border-color:#4938c5;--bs-btn-disabled-bg:#8579e8;--bs-btn-disabled-border-color:#8579e8}
+.form-control{font-size:15px;padding:13px 15px;border-radius:11px;border-color:#dcdbe7}
+.form-control:focus{border-color:var(--purple);box-shadow:0 0 0 3px var(--soft)}
+.form-control::placeholder{color:#9290a5}
+.auth{display:grid;grid-template-columns:48% 52%;min-height:100dvh}
+.intro{display:flex;flex-direction:column;justify-content:space-between;padding:5vh 5vw;background:radial-gradient(ellipse at 25% 35%,#7964ff,transparent 65%),linear-gradient(155deg,#6050e7,#4433c0);color:white}
+.brand{display:flex;align-items:center;gap:9px;letter-spacing:-1px;font-weight:800;font-size:24px}
+.intro>div{text-align:center}
+.art{width:min(100%,470px);max-height:40vh;margin-bottom:22px}
+.intro h1{font-size:clamp(34px,3.4vw,66px);line-height:1.08}
+.intro h1 span{color:#ffb698}
+.intro p{color:#e5e0ff;font-size:16px;margin:20px 0}
+.intro small{display:flex;align-items:center;gap:8px;color:#e5e0ff}
+.entry{display:grid;place-items:center;padding:42px}
+.entry form{width:min(100%,395px)}
+.entry h2{font-size:36px;margin-bottom:10px}
+.entry p{margin-bottom:32px}
+.entry label{width:100%;display:block;font-size:14px;font-weight:750;margin:20px 0 7px}
+.entry input{margin-top:7px;font-weight:500}
+.entry .btn{padding:14px}
+.password{position:relative}
+.password input{padding-right:50px}
+.icon{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;color:var(--muted);flex-shrink:0}
+.icon svg{width:20px}
+.icon:hover{background:var(--soft);color:var(--purple)}
+.password button{position:absolute;right:5px;top:4px}
+.compact{display:none}

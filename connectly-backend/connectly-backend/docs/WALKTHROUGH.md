@@ -384,3 +384,57 @@ would require a shared limiter and a broker capable of cross-instance routing.
 1. Why close an idle socket when its JWT expires?
 2. Why wait for commit before notifying either participant?
 3. How do clientMessageId and the server ID solve different retry problems?
+
+## Phase 7 - Receipts, typing and presence
+
+### Message state and unread counts
+
+Subscribe to /user/queue/receipts. After commit the original sender receives
+conversationId, messageId, userId (the recipient) and status. Apply status
+changes monotonically from SENT to DELIVERED to READ. A block in either
+direction suppresses these live notifications.
+
+- SEND /app/chat.delivered with {"messageId":91} when the recipient client
+  receives a message. Delivery alone leaves the unread count unchanged.
+- SEND /app/chat.read with {"conversationId":42,"upToMessageId":91} after the
+  user views the conversation through message 91. The server checks membership
+  and that the boundary ID belongs to that conversation. READ covers all
+  incoming messages up to and including that ID. It implies delivery, fills
+  missing receipts and preserves earlier timestamps. The READ event carries
+  the inclusive boundary. Repeated or older acknowledgements cannot undo reads.
+- The conversation list and detail queries count incoming messages with no
+  receipt or a null read_at for the current user. All tabs share that database
+  state. Refresh summaries after reconnecting. Fetching history never marks it read.
+
+### Typing
+
+SEND /app/chat.typing with {"conversationId":42,"typing":true} while composing
+and false when finished. Only the unblocked conversation peer receives the
+indicator on /user/queue/typing. The server uses the authenticated user ID.
+No typing state is stored. Clients should refresh the signal while composing
+and clear it after expiresInMs (5000 for start, zero for stop) if updates stop.
+
+### Presence and reliability
+
+Subscribe to /user/queue/presence for {userId, online} updates. A new subscriber
+gets the currently online peers. Both participants must share a conversation
+with an accepted request and no block in either direction. Pending requests
+alone grant no visibility. The first authenticated STOMP session announces
+online. Multiple tabs contribute distinct session IDs. Closing the last tab
+schedules offline after PRESENCE_GRACE (default 5s). Reconnecting during the
+grace period cancels that transition. Duplicate disconnect events are harmless.
+
+Online means the server still considers a session connected or within grace.
+It cannot confirm human attention or message delivery. Network loss, sleeping
+devices and delayed disconnect detection may leave stale status beyond the
+grace period. Expired tokens close sockets. Presence and timers are local to
+one process and disappear on restart. Live events are best effort and have no
+replay. Discard stale status on disconnect or block, then resubscribe on
+reconnect or after a new acceptance. Multiple servers would need shared
+session tracking, expiry and cross-instance event delivery.
+
+### Review questions
+
+1. Why does READ imply delivery while delivery leaves unread counts unchanged?
+2. Why should a client clear typing even without a stop event?
+3. What prevents one closing tab from marking a user offline?

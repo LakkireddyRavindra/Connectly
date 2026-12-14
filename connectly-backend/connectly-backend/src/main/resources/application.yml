@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: connectly-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/connectly_db}
+    username: ${DB_USERNAME:connectly_user}
+    password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate

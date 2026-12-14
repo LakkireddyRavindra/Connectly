@@ -8,3 +8,6 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
+connectly:
+  chat:
+    rejection-cooldown: ${CHAT_REQUEST_REJECTION_COOLDOWN:7d}

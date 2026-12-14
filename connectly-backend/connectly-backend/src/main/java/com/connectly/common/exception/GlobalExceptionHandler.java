@@ -19,6 +19,11 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
+    @ExceptionHandler(RequestFailure.class)
+    ResponseEntity<Object> failure(RequestFailure ex, HttpServletRequest request) {
+        return error(ex.status(), HttpHeaders.EMPTY, request, ex.getMessage());
+    }
+
     @ExceptionHandler(ResourceNotFoundException.class)
     ResponseEntity<Object> notFound(HttpServletRequest request) {
         return error(HttpStatus.NOT_FOUND, HttpHeaders.EMPTY, request, "Resource not found.");

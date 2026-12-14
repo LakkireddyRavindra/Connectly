@@ -92,6 +92,25 @@ public class ConversationRepository {
                 """).params(conversationId, userId).query(Long.class).optional();
     }
 
+    public List<Long> presencePeers(long userId) {
+        return db.sql("""
+                SELECT DISTINCT peer.user_id
+                FROM conversation_participants mine
+                JOIN conversation_participants peer ON peer.conversation_id = mine.conversation_id
+                    AND peer.user_id <> mine.user_id
+                WHERE mine.user_id = ?
+                  AND EXISTS (
+                      SELECT 1 FROM chat_requests r WHERE r.status = 'ACCEPTED'
+                      AND (r.sender_id, r.receiver_id) IN
+                          ((mine.user_id, peer.user_id), (peer.user_id, mine.user_id))
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM user_blocks b WHERE (b.blocker_id, b.blocked_id) IN
+                          ((mine.user_id, peer.user_id), (peer.user_id, mine.user_id))
+                  )
+                """).param(userId).query(Long.class).list();
+    }
+
     public boolean exists(long low, long high) {
         return db.sql("SELECT EXISTS (SELECT 1 FROM conversations WHERE user_low_id = ? AND user_high_id = ?)")
                 .params(low, high).query(Boolean.class).single();

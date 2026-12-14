@@ -56,6 +56,10 @@ public class ConversationService {
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation unavailable"));
     }
 
+    public List<Long> presencePeers(long userId) {
+        return conversations.presencePeers(userId);
+    }
+
     public boolean existsBetween(long a, long b) {
         return conversations.exists(Math.min(a, b), Math.max(a, b));
     }

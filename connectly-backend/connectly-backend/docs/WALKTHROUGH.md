@@ -438,3 +438,46 @@ session tracking, expiry and cross-instance event delivery.
 1. Why does READ imply delivery while delivery leaves unread counts unchanged?
 2. Why should a client clear typing even without a stop event?
 3. What prevents one closing tab from marking a user offline?
+
+## Phase 8 - Private image and video sharing
+
+POST /api/media/upload requires a bearer token and multipart fields conversationId
+and file. Uploading sends one message immediately. A successful 201 response
+contains id (the media ID), messageId, conversationId, contentType and size in
+bytes. Each new upload creates a new message, so check history if the response
+is lost before retrying.
+
+1. Spring caps the multipart file at the larger configured limit with 1 MiB
+   extra for request overhead. MEDIA_IMAGE_MAX defaults to 10MB and
+   MEDIA_VIDEO_MAX to 50MB. The service checks membership, rejects empty files
+   and path-like names, inspects up to 4096 bytes, and applies the detected
+   format's limit. JPEG, PNG, WebP, GIF, MP4 and WebM signatures are accepted.
+   The detected type overrides the extension and client Content-Type. Signature
+   checks do not prove a file is decodable or malware-free.
+2. MessageService applies the same send limit, membership and block rules as
+   text messages. The media message, recipient receipt and attachment metadata
+   share one transaction. Only after commit does /user/queue/messages receive
+   the message ID, mediaId, senderId, conversationId, messageType and contentType.
+   Message history also returns mediaId for reconnects.
+3. FileStorage separates storage from the API. LocalFileStorage streams bytes
+   to a new random key. The original name stays in database metadata. Set
+   MEDIA_DIRECTORY to an exclusive, private, writable directory outside all
+   static roots, separate for each database. The default is .connectly/media
+   under the server user's home directory. A future object storage adapter
+   must provide a repeatable resource for range reads.
+4. GET /api/media/{id} requires a bearer token. Missing media and non-members
+   receive 404. The response uses the detected MIME type, inline disposition,
+   nosniff, sandbox and private no-store caching. Spring MVC serves byte ranges
+   after authorization. A valid range returns 206 and an unsatisfiable range
+   returns 416. Supply authorization on each range request.
+5. Storage writes cannot participate in database rollback. An hourly job
+   checks managed files older than 24 hours against message_attachments and
+   removes unreferenced files, including leftovers after failed transactions
+   and message deletion. V4 indexes storage_key uniquely for these lookups.
+   Back up and restore media and database state together.
+
+### Review questions
+
+1. Why apply the per-format size limit after inspecting the bytes?
+2. Why must a range request pass the same membership check as a full download?
+3. How can an upload leave a file behind after a database rollback?

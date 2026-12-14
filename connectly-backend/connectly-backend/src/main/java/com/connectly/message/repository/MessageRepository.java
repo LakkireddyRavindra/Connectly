@@ -33,6 +33,13 @@ public class MessageRepository {
                 """).params(input.conversationId(), sender, input.clientMessageId()).query(TEXT).single();
     }
 
+    public long insertMedia(long conversationId, long sender, String type, String clientId) {
+        return db.sql("""
+                INSERT INTO messages(conversation_id, sender_id, client_message_id, message_type)
+                VALUES (?, ?, ?, ?) RETURNING id
+                """).params(conversationId, sender, clientId, type).query(Long.class).single();
+    }
+
     public void addReceipt(long message, long recipient) {
         db.sql("INSERT INTO message_receipts(message_id, user_id) VALUES (?, ?)")
                 .params(message, recipient).update();

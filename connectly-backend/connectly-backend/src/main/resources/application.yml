@@ -9,6 +9,10 @@ spring:
     hibernate:
       ddl-auto: validate
 connectly:
+  media:
+    directory: ${MEDIA_DIRECTORY:${user.home}/.connectly/media}
+    max-image-size: ${MEDIA_IMAGE_MAX:10MB}
+    max-video-size: ${MEDIA_VIDEO_MAX:50MB}
   chat:
     presence-grace: ${PRESENCE_GRACE:5s}
     rejection-cooldown: ${CHAT_REQUEST_REJECTION_COOLDOWN:7d}

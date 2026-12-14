@@ -1,0 +1,19 @@
+# Local editor and assistant settings at any workspace depth
+.vscode/
+.idea/
+.qodo/
+
+# Local environment and credential files
+.env
+.env.*
+*.env
+*.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+
+# Local logs
+*.log
+*.log.*

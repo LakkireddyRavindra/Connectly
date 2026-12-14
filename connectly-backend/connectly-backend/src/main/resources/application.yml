@@ -10,4 +10,5 @@ spring:
       ddl-auto: validate
 connectly:
   chat:
+    presence-grace: ${PRESENCE_GRACE:5s}
     rejection-cooldown: ${CHAT_REQUEST_REJECTION_COOLDOWN:7d}

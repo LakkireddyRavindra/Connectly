@@ -1,0 +1,169 @@
+package com.connectly.conversation;
+
+import com.connectly.common.exception.ResourceNotFoundException;
+import com.connectly.conversation.service.ConversationService;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.*;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.*;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@Transactional
+@MockitoSpyBean(types = JdbcClient.class)
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE, printOnlyOnFailure = false)
+class ConversationIntegrationTest {
+    private static final String ROOT = "/api/conversations";
+    private final MockMvc mvc;
+    private final JdbcClient db;
+    private final JwtEncoder encoder;
+    private final ConversationService conversations;
+    private long alice;
+    private long bob;
+    private long outsider;
+    private long chat;
+
+    @Autowired
+    ConversationIntegrationTest(MockMvc mvc, JdbcClient db, JwtEncoder encoder, ConversationService conversations) {
+        this.mvc = mvc;
+        this.db = db;
+        this.encoder = encoder;
+        this.conversations = conversations;
+    }
+
+    private long user() {
+        String name = "conv_" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+        return db.sql("""
+                INSERT INTO users(username,email,password_hash,display_name)
+                VALUES (?, ?, 'test-only', ?) RETURNING id
+                """).params(name, name + "@example.test", name).query(Long.class).single();
+    }
+
+    @BeforeEach
+    void setup() {
+        alice = user();
+        bob = user();
+        outsider = user();
+        chat = conversations.createDirect(bob, alice);
+    }
+
+    private long message(long thread, long sender, String text) {
+        return db.sql("""
+                INSERT INTO messages(conversation_id,sender_id,client_message_id,message_type,content)
+                VALUES (?, ?, ?, 'TEXT', ?) RETURNING id
+                """).params(thread, sender, UUID.randomUUID().toString(), text).query(Long.class).single();
+    }
+
+    private ResultActions read(long caller, String suffix) throws Exception {
+        var now = Instant.now();
+        var claims = JwtClaimsSet.builder().issuer("connectly").subject(Long.toString(caller))
+                .issuedAt(now).expiresAt(now.plusSeconds(900)).build();
+        var token = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims));
+        return mvc.perform(get(ROOT + suffix).header("Authorization", "Bearer " + token.getTokenValue()));
+    }
+
+    @Test
+    void outsidersAndMissingConversationsHaveIdenticalErrors() throws Exception {
+        mvc.perform(get(ROOT)).andExpect(status().isUnauthorized());
+        assertThrows(ResourceNotFoundException.class, () -> conversations.assertMember(chat, outsider));
+        conversations.assertMember(chat, alice);
+        conversations.assertMember(chat, bob);
+        for (String suffix : new String[]{"", "/messages"}) {
+            for (long id : new long[]{chat, Long.MAX_VALUE}) {
+                read(outsider, "/" + id + suffix).andExpect(status().isNotFound())
+                        .andExpect(jsonPath("$.message").value("Resource not found."));
+            }
+        }
+        read(outsider, "").andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void emptyConversationShowsOnlyTheOtherPublicProfile() throws Exception {
+        read(alice, "/" + chat).andExpect(status().isOk()).andExpect(jsonPath("$.peer.id").value(bob))
+                .andExpect(jsonPath("$.peer.email").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.peer.passwordHash").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.lastMessage").isEmpty())
+                .andExpect(jsonPath("$.unreadCount").value(0));
+        read(bob, "/" + chat).andExpect(jsonPath("$.peer.id").value(alice));
+        read(bob, "/" + chat + "/messages").andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.hasNext").value(false));
+    }
+
+    @Test
+    void summaryCountsOnlyIncomingMessagesWithoutCallerReadReceipt() throws Exception {
+        long seen = message(chat, bob, "read");
+        long delivered = message(chat, bob, "delivered");
+        message(chat, bob, "no receipt");
+        long latest = message(chat, alice, "x".repeat(140));
+        db.sql("""
+                INSERT INTO message_receipts(message_id, user_id, delivered_at, read_at)
+                VALUES (?, ?, now(), now()), (?, ?, now(), NULL), (?, ?, now(), now())
+                """).params(seen, alice, delivered, alice, delivered, bob).update();
+        read(alice, "").andExpect(status().isOk()).andExpect(jsonPath("$[0].unreadCount").value(2))
+                .andExpect(jsonPath("$[0].lastMessage.id").value(latest))
+                .andExpect(jsonPath("$[0].lastMessage.preview").value("x".repeat(120)));
+        read(bob, "/" + chat).andExpect(jsonPath("$.unreadCount").value(1));
+        read(alice, "/" + chat + "/messages").andExpect(jsonPath("$.content[0].content").value("x".repeat(140)));
+        read(alice, "/" + chat).andExpect(jsonPath("$.unreadCount").value(2));
+    }
+
+    @Test
+    void cursorIsExclusiveNewestFirstAndStableAcrossNewInserts() throws Exception {
+        long oldest = message(chat, alice, "one");
+        long other = conversations.createDirect(alice, outsider);
+        message(other, outsider, "separate");
+        long middle = message(chat, bob, "two");
+        long newest = message(chat, alice, "three");
+        String history = "/" + chat + "/messages?limit=2";
+        read(alice, history).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(newest))
+                .andExpect(jsonPath("$.content[1].id").value(middle))
+                .andExpect(jsonPath("$.nextBeforeId").value(middle))
+                .andExpect(jsonPath("$.hasNext").value(true));
+        message(chat, bob, "new arrival");
+        read(alice, history + "&beforeId=" + middle).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(oldest))
+                .andExpect(jsonPath("$.nextBeforeId").isEmpty())
+                .andExpect(jsonPath("$.hasNext").value(false));
+        read(alice, history + "&beforeId=" + oldest).andExpect(jsonPath("$.content").isEmpty());
+    }
+
+    @Test
+    void cursorBounds() throws Exception {
+        for (String query : new String[]{"limit=0", "limit=101", "beforeId=-1"}) {
+            read(alice, "/" + chat + "/messages?" + query).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void listUsesOneJdbcQueryForOneOrManyConversations() throws Exception {
+        clearInvocations(db);
+        read(alice, "").andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        verify(db, times(1)).sql(anyString());
+
+        for (int i = 0; i < 10; i++) {
+            long peer = user();
+            message(conversations.createDirect(alice, peer), peer, "test");
+        }
+        message(conversations.createDirect(bob, outsider), outsider, "private");
+        clearInvocations(db);
+        read(alice, "").andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(11));
+        verify(db, times(1)).sql(anyString());
+    }
+}

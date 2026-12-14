@@ -26,7 +26,7 @@ public class SocketConfig implements WebSocketMessageBrokerConfigurer {
         if (origin != null && !origin.isBlank()) {
             endpoint.setAllowedOrigins(origin);
         }
-        registry.setPreserveReceiveOrder(true);
+
         registry.setErrorHandler(new StompSubProtocolErrorHandler() {
             @Override
             public Message<byte[]> handleClientMessageProcessingError(Message<byte[]> client, Throwable ex) {
@@ -47,7 +47,8 @@ public class SocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
-        registration.interceptors(authorization);
+        // Process frames in socket order and propagate interceptor failures to the STOMP error handler.
+        registration.executor(new org.springframework.core.task.SyncTaskExecutor()).interceptors(authorization);
     }
 
     @Override

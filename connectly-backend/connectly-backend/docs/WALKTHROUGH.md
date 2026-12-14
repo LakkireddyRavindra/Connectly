@@ -1,0 +1,126 @@
+## Step 1 — Project structure
+
+Filled in the Maven project name and description and removed empty license, developer and SCM metadata. The only application configuration file was already `src/main/resources/application.yml`. Added package documentation for `config`, `common`, `auth`, `user`, `chatrequest`, `conversation`, `message`, `media` and `notification`.
+
+These descriptions make ownership clear before features are implemented. The package declarations introduce no runtime behavior.
+
+### Data flow
+
+Spring Boot reads YAML at startup. The existing home page is still served as a static resource. Future requests will pass from a controller that validates input shape to a stateless service that enforces business rules. The service can use its own repository for PostgreSQL access or call another feature through its service.
+
+### Verify
+
+From the folder containing `pom.xml`, run `.\mvnw.cmd clean compile` in PowerShell and check for `BUILD SUCCESS`.
+
+### Check your understanding
+
+1. Why keep a single application configuration file?
+2. What does package-info.java document, and what does it enforce?
+3. Why should a chat request service call the user service instead of the user repository?
+
+## Step 2 — Database configuration and local files
+
+Spring resolves the datasource settings from the environment at startup. DB_URL defaults to jdbc:postgresql://localhost:5432/connectly_db and DB_USERNAME defaults to connectly_user. DB_PASSWORD has no fallback, so the repository supplies no password. The datasource uses these values to connect to PostgreSQL. Hibernate validates the schema without changing it.
+
+Extended the existing .gitignore with environment files and logs. It already covered Maven output and IDE files. Ignore rules do not remove files from Git history.
+
+From PowerShell in the Maven project directory, enter the password at the hidden prompt. The session value is inherited by Maven and Spring Boot.
+
+```powershell
+$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Database password' -AsSecureString)).Password
+```
+
+Optionally persist the current value for your Windows account before starting Maven. Windows stores user environment variables as plain text. Restart open IDEs and terminals to pick up persistent changes.
+
+```powershell
+[Environment]::SetEnvironmentVariable('DB_PASSWORD', $env:DB_PASSWORD, 'User')
+```
+
+Run `.\mvnw.cmd spring-boot:run` and check for a successful database connection and application startup. Stop with Ctrl+C.
+
+### Check your understanding
+
+1. Which settings have local defaults, and why is the password different?
+2. Why might an already open IDE miss a newly saved user environment variable?
+3. What does Hibernate do if a mapped table is missing with ddl-auto set to validate?
+
+## Step 3 — HTTP liveness check
+
+Added `common/controller/HealthController.java` under the main Java package and `common/controller/HealthControllerTest.java` under the matching test package. The existing MVC test starter provides the test tools.
+
+A client sends `GET /api/health`. Spring MVC matches the path to the controller method. The method returns a one-entry map, and Spring writes it as JSON with HTTP 200 and body `{"status":"UP"}`. No business rule or database query is needed. This tells a caller that the application can respond over HTTP. It does not establish that PostgreSQL is available.
+
+### Run from the folder containing pom.xml
+
+```powershell
+.\mvnw.cmd test
+```
+
+The full suite includes the existing `@SpringBootTest`, which starts the application context and needs PostgreSQL and DB_PASSWORD as described in Step 2. To run just the MVC test without a database, use the following command.
+
+```powershell
+.\mvnw.cmd "-Dtest=HealthControllerTest" test
+```
+
+### HealthControllerTest.java line by line
+
+| Line | Purpose |
+| --- | --- |
+| 1 | Places the test in the same Java package as the controller. |
+| 3 | Imports JUnit's `@Test` annotation for test discovery. |
+| 4 | Imports `@Autowired` for constructor injection. |
+| 5 | Imports Spring Boot's `@WebMvcTest` for focused MVC tests. |
+| 6 | Imports `JsonCompareMode` to select how strictly to compare JSON. |
+| 7 | Imports `MockMvc`, the in-process MVC test client. |
+| 9 | Imports the static `get` method to build a GET request. |
+| 10 | Imports `content` to check the response body. |
+| 11 | Imports `status` to check the HTTP status code. |
+| 13 | Explains why this test avoids a database dependency. |
+| 14 | Loads MVC support and selects HealthController without starting the full application. |
+| 15 | Declares the test class. JUnit can discover it without a public modifier. |
+| 17 | Declares a final field so the client reference stays fixed after construction. |
+| 19 | Asks Spring to supply the test constructor's arguments. |
+| 20 | Receives the configured MockMvc client through the constructor. |
+| 21 | Saves that client for the test method. |
+| 22 | Closes the constructor. |
+| 24 | Marks the next method as a JUnit test. |
+| 25 | Names the expected behavior. An exception from MockMvc propagates to JUnit and fails the test. |
+| 26 | Dispatches a simulated GET through Spring MVC, exercising route selection and JSON serialization without opening a port. |
+| 27 | Requires HTTP 200. A missing route returning 404 would fail here. |
+| 28 | Compares parsed JSON strictly. The escaped quotes are Java string syntax. A wrong value, missing key or extra field fails even when the status is 200. Whitespace is irrelevant. |
+| 29 | Closes the test method. |
+| 30 | Closes the test class. |
+
+### Check your understanding
+
+1. Why can this MVC test pass while the application context test fails?
+2. What bug could an HTTP 200 assertion alone miss?
+3. What does this endpoint tell you if PostgreSQL becomes unavailable after startup?
+
+## Step 4 — Consistent API errors
+
+Added ApiError, ResourceNotFoundException and GlobalExceptionHandler under `com.connectly.common.exception`. GlobalExceptionHandlerTest uses test-only routes so the running application gains no failure endpoints.
+
+A controller can use `@Valid` to reject invalid input before a service runs. A service can throw ResourceNotFoundException without knowing about HTTP. Spring MVC directs failures to the shared advice, which chooses a status and a public message. Spring serializes the ApiError record with timestamp, numeric status, HTTP reason, message and request path. The path excludes the query string.
+
+| Failure | Status | Client message |
+| --- | --- | --- |
+| Invalid request body or MVC parameter constraint | 400 | Request validation failed. |
+| ResourceNotFoundException | 404 | Resource not found. |
+| Unexpected exception | 500 | An unexpected error occurred. |
+
+The advice keeps Spring MVC's status and headers for known HTTP failures. For example, the wrong HTTP method still returns 405 with an Allow header.
+
+### Why clients receive only public messages
+
+Exception text and stack traces may contain SQL, file paths, credentials or private messages. Clients can store or share these details, including in screenshots and bug reports. Even a missing-resource message could reveal another user's identifier. The advice builds responses from controlled messages and never serializes the exception. Keep server logs access-controlled and avoid including secrets or message contents in exceptions.
+
+### Verify
+
+From the Maven project directory, run `.\mvnw.cmd "-Dtest=GlobalExceptionHandlerTest" test` for the MVC checks or `.\mvnw.cmd test` for the full suite. The full suite also needs the database settings from Step 2. The simulated 500 deliberately logs an exception on the server. The test checks that its details stay out of the JSON.
+
+### Check your understanding
+
+1. Why should the service throw a missing-resource exception instead of returning an HTTP response?
+2. Why might a validation failure occur before a controller method runs?
+3. How could a stack trace or query string expose private data even if the message field is generic?

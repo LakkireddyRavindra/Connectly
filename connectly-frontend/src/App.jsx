@@ -1,8 +1,9 @@
 import {useState,useEffect} from 'react'
 import {Routes,Route,Link,Navigate,useLocation} from 'react-router-dom'
+import Workspace from './Workspace'
 import {ArrowRight, Eye, EyeOff, LockKeyhole} from 'lucide-react'
 import {Brand,Art} from './Brand'
-import {api,login,logout,problem,onSignOut} from './api'
+import {api,login,problem,onSignOut} from './api'
 
 function Auth({register,onLogin}){
 const [visible,toggle]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -37,6 +38,6 @@ useEffect(()=>onSignOut(()=>setUser(null)),[])
 const auth=register=>user?<Navigate replace to={location.state?.from || '/'}/>:<Auth key={String(register)} register={register} onLogin={setUser}/>
 return <Routes>
 <Route path="/login" element={auth(false)}/><Route path="/register" element={auth(true)}/>
-<Route path="/*" element={user?<button onClick={()=>{logout();setUser(null)}}>Sign out @{user.username}</button>:<Navigate to="/login" replace state={{from:location.pathname}}/>}/>
+<Route path="/*" element={user?<Workspace user={user}/>:<Navigate to="/login" replace state={{from:location.pathname}}/>}/>
 </Routes>
 }

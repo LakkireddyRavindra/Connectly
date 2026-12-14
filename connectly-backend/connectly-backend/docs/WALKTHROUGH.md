@@ -314,3 +314,73 @@ requires examining matching history in PostgreSQL.
 1. Why do missing conversations and unauthorized membership checks share a 404?
 2. Why does the next page exclude the cursor message?
 3. How can one SQL statement still become slower as history grows?
+
+## Phase 6 - Real-time text messages
+
+Boot's spring-boot-starter-websocket adds Spring WebSocket and STOMP support.
+The simple broker holds subscriptions in one application instance. PostgreSQL
+holds the messages and receipts. This setup has no shared broker or durable
+outbound retry queue. Use WSS and HTTPS in deployment.
+
+### Connect and subscribe
+
+1. Open /ws with the configured FRONTEND_ORIGIN (same origin by default).
+   The HTTP upgrade is public so a browser can connect. Send a STOMP 1.2
+   CONNECT frame with the native Authorization header set to Bearer followed by
+   a space and the access JWT. Keep tokens out of URLs.
+2. The inbound interceptor verifies the JWT with the REST decoder, removes
+   the Authorization header and sets the authenticated numeric user ID.
+   Invalid frames get a generic ERROR. At JWT expiry the server closes the
+   socket with code 1008, including idle connections. Refresh over HTTP and
+   reconnect with a fresh JWT.
+3. Subscribe to /user/queue/messages, /user/queue/acks and /user/queue/errors.
+   Spring resolves these relative destinations for the authenticated user.
+   Explicit user IDs, wildcard subscriptions and direct broker sends are
+   rejected. /topic/conversations/{id} requires membership. Text delivery
+   uses private queues only.
+
+### Send, commit and acknowledge
+
+4. SEND JSON with content-type application/json to /app/chat.send. Example
+
+       {"conversationId":42,"clientMessageId":"phone-389","content":"Hello"}
+
+   Both strings must be nonblank. The client ID is limited to 128 characters
+   and content to 4000. The server derives the sender from CONNECT, checks
+   membership, resolves the other participant and checks both block directions
+   under the same user locks as blocking. Errors go to the originating
+   session's /user/queue/errors with a status and a safe message.
+5. A transaction inserts the message and an initially undelivered receipt.
+   V1 enforces uniqueness by conversation, sender and clientMessageId. Keep
+   the same ID for retries. A retry returns the original server ID without
+   replacing content or sending a duplicate to the recipient.
+6. Only after commit does the listener publish the new text to the recipient
+   and a SENT acknowledgement to the sender. The acknowledgement includes
+   conversationId, clientMessageId and messageId. SENT means persisted.
+   A rollback emits neither event. After a crash between commit and push,
+   history remains available through resync.
+7. After receiving a message, the recipient sends JSON such as {"messageId":91}
+   to /app/chat.delivered. Membership and receipt ownership are checked.
+   The first acknowledgement sets delivered_at. Repeats preserve it.
+   Delivery does not mark the message read.
+
+### Reconnect and limits
+
+8. Reconnect, subscribe and call GET /api/conversations/42/messages?afterId=90&limit=30
+   with the last synchronized server ID (zero to start). Results are strictly
+   newer and oldest first. Continue with nextAfterId while hasNext is true.
+   Deduplicate live and recovered events by server ID. Acknowledge recovered
+   messages too. Use beforeId separately for older history. Both modes cap
+   pages at 100 and require membership.
+
+The inbound STOMP limit is 32 KiB. Outbound buffering is limited to 256 KiB
+with a 10-second send time limit. The first frame is due within 10 seconds.
+The send limiter allows 60 validated attempts per user per fixed minute across
+their sockets on this process. Restarting resets counters. Multiple instances
+would require a shared limiter and a broker capable of cross-instance routing.
+
+### Review questions
+
+1. Why close an idle socket when its JWT expires?
+2. Why wait for commit before notifying either participant?
+3. How do clientMessageId and the server ID solve different retry problems?

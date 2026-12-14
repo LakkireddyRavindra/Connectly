@@ -4,6 +4,7 @@ import com.connectly.conversation.dto.ConversationView;
 import com.connectly.conversation.dto.MessagePage;
 import com.connectly.conversation.service.ConversationService;
 import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Positive;
 import java.security.Principal;
 import java.util.List;
@@ -31,7 +32,8 @@ public class ConversationController {
     @GetMapping("/{id}/messages")
     public MessagePage messages(Principal caller, @PathVariable @Positive long id,
                                 @RequestParam(required = false) @Positive Long beforeId,
+                                @RequestParam(required = false) @PositiveOrZero Long afterId,
                                 @RequestParam(defaultValue = "30") @Positive @Max(100) int limit) {
-        return conversations.messages(id, Long.parseLong(caller.getName()), beforeId, limit);
+        return conversations.messages(id, Long.parseLong(caller.getName()), beforeId, afterId, limit);
     }
 }

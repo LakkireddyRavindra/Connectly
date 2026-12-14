@@ -65,21 +65,31 @@ public class ConversationRepository {
         return db.sql(SUMMARY + " AND c.id = ?").params(userId, conversationId).query(VIEW).optional();
     }
 
-    public List<MessageView> history(long conversationId, long userId, Long beforeId, int count) {
+    public List<MessageView> history(long conversationId, long userId, Long beforeId, Long afterId, int count) {
+        String range = afterId != null ? " AND m.id > ?" : beforeId != null ? " AND m.id < ?" : "";
+        String order = afterId != null ? " ORDER BY m.id ASC LIMIT ?" : " ORDER BY m.id DESC LIMIT ?";
         String sql = """
                 SELECT m.id, m.conversation_id, m.sender_id, m.message_type, m.content, m.created_at, m.updated_at
                 FROM messages m
                 JOIN conversation_participants p ON p.conversation_id = m.conversation_id
                 WHERE p.user_id = ? AND m.conversation_id = ?
-                """ + (beforeId == null ? "" : " AND m.id < ?") + " ORDER BY m.id DESC LIMIT ?";
+                """ + range + order;
         var query = db.sql(sql).params(userId, conversationId);
-        if (beforeId != null) {
+        if (afterId != null) {
+            query.param(afterId);
+        } else if (beforeId != null) {
             query.param(beforeId);
         }
         return query.param(count).query((rs, row) -> new MessageView(rs.getLong("id"),
                 rs.getLong("conversation_id"), rs.getLong("sender_id"), rs.getString("message_type"),
                 rs.getString("content"), rs.getTimestamp("created_at").toInstant(),
                 rs.getTimestamp("updated_at").toInstant())).list();
+    }
+
+    public Optional<Long> peer(long conversationId, long userId) {
+        return db.sql("""
+                SELECT user_id FROM conversation_participants WHERE conversation_id = ? AND user_id <> ?
+                """).params(conversationId, userId).query(Long.class).optional();
     }
 
     public boolean exists(long low, long high) {

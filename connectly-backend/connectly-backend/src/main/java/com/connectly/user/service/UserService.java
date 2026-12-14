@@ -45,6 +45,12 @@ public class UserService {
         return new ProfilePage(rows.stream().limit(size).toList(), page.getPageNumber(), size, rows.size() > size);
     }
 
+    public void lockPair(long a, long b) {
+        if (!users.lockPair(a, b)) {
+            throw new ResourceNotFoundException("User unavailable");
+        }
+    }
+
     public UserProfile profile(long id) {
         return users.find(id).orElseThrow(() -> new ResourceNotFoundException("User unavailable"));
     }

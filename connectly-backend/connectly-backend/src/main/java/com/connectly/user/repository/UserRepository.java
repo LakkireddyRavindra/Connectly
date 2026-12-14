@@ -23,6 +23,12 @@ public class UserRepository {
                 """).params(username, email, hash, displayName).query(UserProfile.class).optional();
     }
 
+    public boolean lockPair(long a, long b) {
+        // Every participating transaction takes the user locks in the same order.
+        return db.sql("SELECT id FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE")
+                .params(a, b).query(Long.class).list().size() == 2;
+    }
+
     public Optional<UserProfile> find(long id) {
         return db.sql("""
                 SELECT id, username, display_name, profile_image, bio FROM users WHERE id = ?

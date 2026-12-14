@@ -481,3 +481,30 @@ is lost before retrying.
 1. Why apply the per-format size limit after inspecting the bytes?
 2. Why must a range request pass the same membership check as a full download?
 3. How can an upload leave a file behind after a database rollback?
+
+## Frontend - React client
+
+The Vite project lives in connectly-frontend at the repository root. Run npm ci
+and npm run dev there with the backend on port 8080 and FRONTEND_ORIGIN set to
+http://localhost:5173. Vite proxies /api and /ws. See the frontend README for
+production routing and environment details.
+
+React Router protects the workspace. Registration signs in immediately. Axios
+loads the user's profile and sends a bearer token. The two tokens live only
+in tab memory. Reloading requires login again. localStorage would persist them
+for later scripts. Memory reduces persistence but active cross-site scripting
+could still use the session. Requests share one refresh operation so concurrent
+401 responses do not trigger refresh token replay.
+
+Search by username and send a request. Accept it in the other account to
+create a conversation. The client lists previews and unread counts and uses
+STOMP for messages, acknowledgements, typing and presence. History recovery
+uses server IDs. Media selection starts upload immediately with progress and
+cancellation. Authorized downloads use temporary blob URLs, revoked on unmount.
+On phones the inbox and chat occupy separate views.
+
+### Review questions
+
+1. Why must simultaneous requests share one refresh operation?
+2. Why merge live and recovered messages by server ID?
+3. Why use an authenticated download instead of including a JWT in a media URL?

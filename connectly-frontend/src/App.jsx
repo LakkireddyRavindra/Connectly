@@ -1,8 +1,8 @@
-import {useState} from 'react'
+import {useState,useEffect} from 'react'
 import {Routes,Route,Link,Navigate,useLocation} from 'react-router-dom'
 import {ArrowRight, Eye, EyeOff, LockKeyhole} from 'lucide-react'
 import {Brand,Art} from './Brand'
-import {api,login,logout,problem} from './api'
+import {api,login,logout,problem,onSignOut} from './api'
 
 function Auth({register,onLogin}){
 const [visible,toggle]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -33,6 +33,7 @@ return <main className="auth">
 export default function App(){
 const [user,setUser]=useState(null)
 const location=useLocation()
+useEffect(()=>onSignOut(()=>setUser(null)),[])
 const auth=register=>user?<Navigate replace to={location.state?.from || '/'}/>:<Auth key={String(register)} register={register} onLogin={setUser}/>
 return <Routes>
 <Route path="/login" element={auth(false)}/><Route path="/register" element={auth(true)}/>

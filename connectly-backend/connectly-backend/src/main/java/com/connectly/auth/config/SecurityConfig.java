@@ -68,6 +68,7 @@ public class SecurityConfig {
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", cors);
+        source.registerCorsConfiguration("/ws", cors);
 
         AuthenticationEntryPoint unauthorized = (request, response, ex) -> {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
@@ -85,7 +86,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login",
                                 "/api/auth/refresh", "/api/auth/logout").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/api/health").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/api/health", "/ws").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e.authenticationEntryPoint(unauthorized))
                 .oauth2ResourceServer(r -> r.jwt(Customizer.withDefaults()).authenticationEntryPoint(unauthorized))

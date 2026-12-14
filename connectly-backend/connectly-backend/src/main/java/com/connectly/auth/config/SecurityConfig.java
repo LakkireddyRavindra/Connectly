@@ -65,7 +65,8 @@ public class SecurityConfig {
             cors.setAllowedOrigins(List.of(origin));
         }
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
-        cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Range"));
+        cors.setExposedHeaders(List.of("Accept-Ranges", "Content-Range"));
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", cors);
         source.registerCorsConfiguration("/ws", cors);

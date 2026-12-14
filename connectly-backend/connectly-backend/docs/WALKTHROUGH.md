@@ -245,3 +245,41 @@ scan. No Maven dependencies were added.
 1. Why does parameter binding alone leave LIKE wildcards active?
 2. What happens if blocked accounts are removed after pagination?
 3. How does using the JWT subject prevent edits to another user's profile?
+
+## Phase 4 - Blocking and chat requests
+
+All routes require a bearer token. The authenticated subject supplies the caller ID.
+
+- POST and DELETE /api/blocks/{userId} add or remove the caller's directional
+  block. Both are idempotent and return 204. GET /api/blocks lists only the
+  caller's blocks with userId and createdAt. Removing one side leaves any
+  reciprocal block intact.
+- POST /api/chat-requests accepts {"receiverId":42} and returns 201 with the
+  request ID, senderId, receiverId, status, createdAt and updatedAt.
+  GET /api/chat-requests/received and /sent list the caller's incoming and
+  outgoing history, including resolved requests, newest ID first.
+- POST /api/chat-requests/{id}/accept and /reject require the receiver.
+  POST /api/chat-requests/{id}/cancel requires the sender. Each returns the
+  updated request. Wrong roles get 403 and resolved requests cannot change.
+
+ChatRequestService rejects self-requests (400), missing targets (404), blocks in
+either direction (403), existing conversations and pending duplicates (409).
+A reverse pending request returns 409 with instructions to review the inbox.
+Sending a request never silently accepts another person's invitation. Blocking
+keeps pending history and prevents acceptance while either block exists.
+Rejection starts a seven-day cooldown for the pair in both directions. Set
+CHAT_REQUEST_REJECTION_COOLDOWN to a duration such as 48h to override it.
+Cancellation allows a new request immediately.
+
+UserService locks both user rows in ascending ID order before creation, blocking
+or a decision. This serializes operations involving a common user. An update
+guarded by PENDING selects one winning decision. Acceptance joins the request
+update, ConversationService's ordered pair insert and both memberships in one
+transaction. V1's unique indexes guard against concurrent duplicate inserts.
+A uniqueness conflict returns 409 and rolls back the entire operation.
+
+### Review questions
+
+1. Why should a reverse request require an explicit decision?
+2. Why check for a block again when accepting a pending request?
+3. What happens to the request if inserting the conversation fails?

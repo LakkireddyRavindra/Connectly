@@ -1,135 +1,350 @@
-import {useCallback,useEffect,useRef,useState} from 'react'
-import {Link} from 'react-router-dom'
-import {ArrowLeft,Send,Check,CheckCheck} from 'lucide-react'
-import {Avatar,Notice,useData} from './ui'
-import {Upload,Attachment} from './Media'
-import {clock} from './Conversations'
-import {api,problem} from './api'
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowLeft, Send, Check, CheckCheck } from "lucide-react";
+import { Avatar, Notice, useData, Loading, Empty } from "./ui";
+import { Upload, Attachment } from "./Media";
+import { clock } from "./Conversations";
+import { api, problem } from "./api";
 
-export function mergeMessages(previous,items){
- const byId=new Map(previous.map(m=>[m.id,m]))
- for(const m of items)byId.set(m.id,{...byId.get(m.id),...m})
- return [...byId.values()].sort((a,b)=>a.id-b.id)
-}
+import { mergeMessages } from "./messages";
 
-export default function Chat({id,user,socket,refresh}){
- const {online,connected,publish,subscribe,fail}=socket
- const path='/conversations/'+id
- const {data:thread,error}=useData(path)
- const [rows,setRows]=useState([]),[more,setMore]=useState(null),[busy,setBusy]=useState(false)
- const [draft,setDraft]=useState(''),[typing,setTyping]=useState(false),[problemText,warn]=useState('')
- const [sending,setSending]=useState(null)
- const list=useRef(),bottom=useRef(true),latest=useRef(null),read=useRef(null)
- const pending=useRef(null),stop=useRef(),lastType=useRef(0),expiry=useRef()
- const add=useCallback(items=>{
- for(const m of items)latest.current=Math.max(latest.current||0,m.id)
- setRows(old=>mergeMessages(old,items))
- },[])
- useEffect(()=>{
- const unsubscribe=subscribe((queue,item)=>{
- if(queue==='errors'){setSending(null);return}
- if(item.conversationId!==id)return
- if(queue==='messages'){add([item]);setTyping(false)}
- if(queue==='acks'&&pending.current?.clientMessageId===item.clientMessageId){
- add([{...pending.current,id:item.messageId,senderId:user.id,createdAt:new Date().toISOString(),status:'SENT',messageType:'TEXT'}])
- pending.current=null;setSending(null);setDraft('');bottom.current=true
- }
- if(queue==='typing'){
- setTyping(item.typing);clearTimeout(expiry.current)
- if(item.typing)expiry.current=setTimeout(()=>setTyping(false),item.expiresInMs)
- }
- if(queue==='receipts')setRows(old=>old.map(m=>{
- if(m.senderId!==user.id||m.status==='READ')return m
- if(item.status==='READ'?m.id<=item.messageId:m.id===item.messageId)return {...m,status:item.status}
- return m
- }))
- })
- return ()=>{unsubscribe();clearTimeout(expiry.current);clearTimeout(stop.current);if(lastType.current)publish('typing',{conversationId:id,typing:false})}
- },[id,user.id,add,subscribe,publish])
+export default function Chat({ id, user, socket, refresh }) {
+  const { online, connected, publish, subscribe, fail } = socket;
+  const path = "/conversations/" + id;
+  const [loaded, setLoaded] = useState(false),
+    [attempt, retry] = useState(0);
+  const { data: thread, error } = useData(path, attempt);
+  const [rows, setRows] = useState([]),
+    [more, setMore] = useState(null),
+    [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState(""),
+    [typing, setTyping] = useState(false),
+    [problemText, warn] = useState("");
+  const [sending, setSending] = useState(null);
+  const list = useRef(),
+    bottom = useRef(true),
+    latest = useRef(null),
+    read = useRef(null);
+  const pending = useRef(null),
+    stop = useRef(),
+    lastType = useRef(0),
+    expiry = useRef();
+  const add = useCallback((items) => {
+    for (const m of items) latest.current = Math.max(latest.current || 0, m.id);
+    setRows((old) => mergeMessages(old, items));
+  }, []);
+  useEffect(() => {
+    const unsubscribe = subscribe((queue, item) => {
+      if (queue === "errors") {
+        setSending(null);
+        return;
+      }
+      if (item.conversationId !== id) return;
+      if (queue === "messages") {
+        add([
+          { ...item, createdAt: item.createdAt ?? new Date().toISOString() },
+        ]);
+        setTyping(false);
+      }
+      if (
+        queue === "acks" &&
+        pending.current?.clientMessageId === item.clientMessageId
+      ) {
+        add([
+          {
+            ...pending.current,
+            id: item.messageId,
+            senderId: user.id,
+            createdAt: new Date().toISOString(),
+            status: "SENT",
+            messageType: "TEXT",
+          },
+        ]);
+        pending.current = null;
+        setSending(null);
+        setDraft("");
+        bottom.current = true;
+      }
+      if (queue === "typing") {
+        setTyping(item.typing);
+        clearTimeout(expiry.current);
+        if (item.typing)
+          expiry.current = setTimeout(() => setTyping(false), item.expiresInMs);
+      }
+      if (queue === "receipts")
+        setRows((old) =>
+          old.map((m) => {
+            if (m.senderId !== user.id || m.status === "READ") return m;
+            if (
+              item.status === "READ"
+                ? m.id <= item.messageId
+                : m.id === item.messageId
+            )
+              return { ...m, status: item.status };
+            return m;
+          }),
+        );
+    });
+    return () => {
+      unsubscribe();
+      clearTimeout(expiry.current);
+      clearTimeout(stop.current);
+      if (lastType.current)
+        publish("typing", { conversationId: id, typing: false });
+    };
+  }, [id, user.id, add, subscribe, publish]);
 
- useEffect(()=>{
- const ctrl=new AbortController()
- async function sync(){
- let after=latest.current
- if(after!==null&&!connected)return
- warn('')
- try{
- do{
- const {data}=await api.get(path+'/messages',{params:after===null?{}:{afterId:after},signal:ctrl.signal})
- if(ctrl.signal.aborted)return
- add(data.content)
- if(connected)for(const row of data.content)if(row.senderId!==user.id)publish('delivered',{messageId:row.id})
- if(after===null){setMore(data.nextBeforeId);latest.current??=0;break}
- after=data.nextAfterId
- if(!data.hasNext)break
- }while(after)
- }catch(e){if(!ctrl.signal.aborted)warn(problem(e))}
- }
- sync()
- return ()=>ctrl.abort()
- },[path,connected,user.id,add,publish])
- const last=rows.at(-1)?.id
- const seen=useCallback(()=>{
- if(!connected||document.hidden||!bottom.current||!last||read.current===last)return
- if(publish('read',{conversationId:id,upToMessageId:last})){
- read.current=last
- setTimeout(refresh,350)
- }
- },[connected,id,last,publish,refresh])
- useEffect(()=>{
- if(!connected)read.current=null
- if(bottom.current)list.current.scrollTop=list.current.scrollHeight
- seen()
- document.addEventListener('visibilitychange',seen)
- return ()=>document.removeEventListener('visibilitychange',seen)
- },[seen,connected])
- async function older(){
- setBusy(true);warn('')
- const el=list.current,oldHeight=el.scrollHeight
- try{const {data}=await api.get(path+'/messages',{params:{beforeId:more}})
- bottom.current=false;add(data.content);setMore(data.nextBeforeId)
- requestAnimationFrame(()=>{el.scrollTop+=el.scrollHeight-oldHeight})}
- catch(e){warn(problem(e))}finally{setBusy(false)}
- }
- function stopped(){clearTimeout(stop.current);lastType.current=0;publish('typing',{conversationId:id,typing:false})}
- function change(value){
- setDraft(value)
- if(!value.trim()){stopped();return}
- if(Date.now()-lastType.current>1800){publish('typing',{conversationId:id,typing:true});lastType.current=Date.now()}
- clearTimeout(stop.current);stop.current=setTimeout(stopped,2500)
- }
- function submit(e){
- e.preventDefault()
- if(!draft.trim()||sending||!connected)return
- fail('');stopped()
- if(pending.current?.content!==draft)pending.current={conversationId:id,clientMessageId:crypto.randomUUID(),content:draft}
- if(publish('send',pending.current))setSending(pending.current.clientMessageId)
- }
- useEffect(()=>{
- if(!sending)return
- const timer=setTimeout(()=>{setSending(null);warn('No confirmation received. Send again to retry.')},10000)
- return ()=>clearTimeout(timer)
- },[sending])
- const peer=thread?.peer
- return <div className="chat">
- <header><Link to="/" className="icon back" aria-label="Back to messages"><ArrowLeft/></Link>
- {peer&&<><Avatar person={peer} online={online[peer.id]}/><div className="grow"><strong>{peer.displayName}</strong><small>{!connected?'Reconnecting…':typing?'Typing…':online[peer.id]?'Online':'@'+peer.username}</small></div></>}
- </header>
- <div className="history" ref={list} onScroll={e=>{const el=e.currentTarget;bottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<52;seen()}}>
- <Notice error={error||problemText}/>
- {more&&<button className="btn btn-light mx-auto" disabled={busy} onClick={older}>Earlier messages</button>}
- {rows.map((m,i)=>{
- const date=new Date(m.createdAt),mine=m.senderId===user.id
- return <div className="message" key={m.id}>
- {(!i||date.toDateString()!==new Date(rows[i-1].createdAt).toDateString())&&<div className="day">{date.toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'})}</div>}
- <div className={'bubble '+(mine?'mine':'')}>{m.mediaId?<Attachment item={m}/>:m.content}
- <span className="time">{clock(m.createdAt)}{mine&&m.status&&<span title={m.status} aria-label={m.status} className={m.status}>{m.status==='SENT'?<Check size={14}/>:<CheckCheck size={16}/>}</span>}</span>
- </div></div>
- })}
- </div>
- <form className="composer" onSubmit={submit}>
- {peer&&<Upload id={id} onError={warn} onSent={message=>{bottom.current=true;add([{...message,senderId:user.id}]);refresh()}}/>}
- <textarea value={draft} rows={1} aria-label="Message" placeholder="Write a message…" maxLength={4000} disabled={!!sending||!peer} onChange={e=>change(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing)submit(e)}}/>
- <button className="btn btn-primary send" aria-label="Send message" disabled={!connected||!draft.trim()||!!sending}><Send size={19}/></button>
- </form></div>
+  useEffect(() => {
+    const ctrl = new AbortController();
+    async function sync() {
+      let after = latest.current;
+      if (after !== null && !connected && !attempt) return;
+      warn("");
+      try {
+        do {
+          const { data } = await api.get(path + "/messages", {
+            params: after === null ? {} : { afterId: after },
+            signal: ctrl.signal,
+          });
+          if (ctrl.signal.aborted) return;
+          add(data.content);
+          setLoaded(true);
+          if (connected)
+            for (const row of data.content)
+              if (row.senderId !== user.id)
+                publish("delivered", { messageId: row.id });
+          if (after === null) {
+            setMore(data.nextBeforeId);
+            latest.current ??= 0;
+            break;
+          }
+          after = data.nextAfterId;
+          if (!data.hasNext) break;
+        } while (after);
+      } catch (e) {
+        if (!ctrl.signal.aborted) warn(problem(e));
+      }
+    }
+    sync();
+    return () => ctrl.abort();
+  }, [path, connected, user.id, add, publish, attempt]);
+  const last = rows.at(-1)?.id;
+  const seen = useCallback(() => {
+    if (
+      !connected ||
+      document.hidden ||
+      !bottom.current ||
+      !last ||
+      read.current === last
+    )
+      return;
+    if (publish("read", { conversationId: id, upToMessageId: last })) {
+      read.current = last;
+      setTimeout(refresh, 350);
+    }
+  }, [connected, id, last, publish, refresh]);
+  useEffect(() => {
+    if (!connected) read.current = null;
+    if (bottom.current) list.current.scrollTop = list.current.scrollHeight;
+    seen();
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
+  }, [seen, connected]);
+  async function older() {
+    setBusy(true);
+    warn("");
+    const el = list.current,
+      oldHeight = el.scrollHeight;
+    try {
+      const { data } = await api.get(path + "/messages", {
+        params: { beforeId: more },
+      });
+      bottom.current = false;
+      add(data.content);
+      setMore(data.nextBeforeId);
+      requestAnimationFrame(() => {
+        el.scrollTop += el.scrollHeight - oldHeight;
+      });
+    } catch (e) {
+      warn(problem(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function stopped() {
+    clearTimeout(stop.current);
+    lastType.current = 0;
+    publish("typing", { conversationId: id, typing: false });
+  }
+  function change(value) {
+    setDraft(value);
+    if (!value.trim()) {
+      stopped();
+      return;
+    }
+    if (Date.now() - lastType.current > 1800) {
+      publish("typing", { conversationId: id, typing: true });
+      lastType.current = Date.now();
+    }
+    clearTimeout(stop.current);
+    stop.current = setTimeout(stopped, 2500);
+  }
+  function submit(e) {
+    e.preventDefault();
+    if (!draft.trim() || sending || !connected) return;
+    fail("");
+    warn("");
+    stopped();
+    if (pending.current?.content !== draft)
+      pending.current = {
+        conversationId: id,
+        clientMessageId: crypto.randomUUID(),
+        content: draft,
+      };
+    if (publish("send", pending.current))
+      setSending(pending.current.clientMessageId);
+  }
+  useEffect(() => {
+    if (!sending) return;
+    const timer = setTimeout(() => {
+      setSending(null);
+      warn("No confirmation received. Send again to retry.");
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [sending]);
+  const peer = thread?.peer;
+  return (
+    <div className="chat">
+      <header>
+        <Link to="/" className="icon back" aria-label="Back to messages">
+          <ArrowLeft />
+        </Link>
+        {peer && (
+          <>
+            <Avatar person={peer} online={online[peer.id]} />
+            <div className="grow">
+              <strong>{peer.displayName}</strong>
+              <small>
+                {!connected
+                  ? "Reconnecting…"
+                  : typing
+                    ? "Typing…"
+                    : online[peer.id]
+                      ? "Online"
+                      : "@" + peer.username}
+              </small>
+            </div>
+          </>
+        )}
+      </header>
+      <div
+        className="history"
+        ref={list}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          bottom.current =
+            el.scrollHeight - el.scrollTop - el.clientHeight < 52;
+          seen();
+        }}
+      >
+        <Notice error={error || problemText} />
+        {error || problemText ? (
+          <button
+            className="btn btn-light mx-auto"
+            onClick={() => retry((n) => n + 1)}
+          >
+            Refresh chat
+          </button>
+        ) : !loaded || !peer ? (
+          <Loading />
+        ) : (
+          !rows.length && (
+            <Empty title="Say hello">
+              Send your first message to {peer.displayName}.
+            </Empty>
+          )
+        )}
+        {more && (
+          <button
+            className="btn btn-light mx-auto"
+            disabled={busy}
+            onClick={older}
+          >
+            Earlier messages
+          </button>
+        )}
+        {rows.map((m, i) => {
+          const date = new Date(m.createdAt),
+            mine = m.senderId === user.id;
+          return (
+            <div className="message" key={m.id}>
+              {(!i ||
+                date.toDateString() !==
+                  new Date(rows[i - 1].createdAt).toDateString()) && (
+                <div className="day">
+                  {date.toLocaleDateString([], {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  })}
+                </div>
+              )}
+              <div className={"bubble " + (mine ? "mine" : "")}>
+                {m.mediaId ? <Attachment item={m} /> : m.content}
+                <span className="time">
+                  {clock(m.createdAt)}
+                  {mine && m.status && (
+                    <span
+                      title={m.status}
+                      aria-label={m.status}
+                      className={m.status}
+                    >
+                      {m.status === "SENT" ? (
+                        <Check size={14} />
+                      ) : (
+                        <CheckCheck size={16} />
+                      )}
+                    </span>
+                  )}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <form className="composer" onSubmit={submit}>
+        {peer && (
+          <Upload
+            id={id}
+            onError={warn}
+            onSent={(message) => {
+              bottom.current = true;
+              add([{ ...message, senderId: user.id }]);
+              refresh();
+            }}
+          />
+        )}
+        <textarea
+          value={draft}
+          rows={1}
+          aria-label="Message"
+          placeholder={sending ? "Sending…" : "Write a message…"}
+          maxLength={4000}
+          disabled={!!sending || !peer}
+          onChange={(e) => change(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing)
+              submit(e);
+          }}
+        />
+        <button
+          className="btn btn-primary send"
+          aria-label="Send message"
+          disabled={!connected || !draft.trim() || !!sending}
+        >
+          <Send size={19} />
+        </button>
+      </form>
+    </div>
+  );
 }

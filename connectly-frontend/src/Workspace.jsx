@@ -1,3 +1,6 @@
+import Chat from './Chat'
+import {useChatSocket} from './socket'
+import {useMatch} from 'react-router-dom'
 import Conversations from './Conversations'
 import {useReducer,useEffect} from 'react'
 import {Routes,Route,NavLink,Link} from 'react-router-dom'
@@ -9,21 +12,23 @@ import {logout} from './api'
 
 export default function Workspace({user}){
  const [rev,refresh]=useReducer(n=>n+1,0)
+ const id=Number(useMatch('/messages/:id')?.params.id)
+ const socket=useChatSocket(refresh)
  useEffect(()=>{
  const poll=setInterval(()=>{if(!document.hidden)refresh()},15000)
  window.addEventListener('focus',refresh)
  return ()=>{clearInterval(poll);window.removeEventListener('focus',refresh)}
  },[])
- return <main className="workspace">
+ return <main className={'workspace '+(id?'active-room':'')}>
  <nav><Brand/>{[['/',MessagesSquare,'Messages'],['/search',UsersRound,'Find people'],['/requests',Inbox,'Requests']].map(([path,Icon,label])=><NavLink key={path} className={({isActive})=>isActive||(path==='/'&&location.pathname.startsWith('/messages/'))?'active':''} to={path} title={label} aria-label={label}><Icon size={23}/></NavLink>)}
  <div className="self" title={'@'+user.username}><Avatar person={user}/></div>
  <button aria-label="Sign out" title="Sign out" onClick={()=>logout()}><LogOut size={21}/></button></nav>
  <aside><Routes>
  <Route path="search" element={<People/>}/>
  <Route path="requests" element={<Requests rev={rev} refresh={refresh}/>}/>
- <Route path="*" element={<Conversations user={user} rev={rev}/>}/>
+ <Route path="*" element={<Conversations online={socket.online} user={user} rev={rev}/>}/>
  </Routes></aside>
- <section className="room"><Welcome user={user}/></section>
+ <section className="room">{socket.failure&&<button role="alert" className="toast-error" onClick={()=>socket.fail('')}>{socket.failure} ×</button>}{id?<Chat key={id} id={id} user={user} socket={socket} refresh={refresh}/>:<Welcome user={user}/>}</section>
  </main>
 }
 function Welcome({user}){

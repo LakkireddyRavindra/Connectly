@@ -72,3 +72,21 @@ aside h2{font-size:27px}
 .thread .unread{color:var(--ink);font-weight:750}
 .stamp{align-self:stretch;font-weight:600;font-size:11px;color:var(--muted);text-align:right}
 .stamp b{display:block;background:var(--purple);color:white;width:21px;line-height:21px;border-radius:22px;margin:5px 0 0 auto}
+.room{position:relative}
+.chat{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;width:100%}
+.chat header{display:flex;align-items:center;gap:13px;background:white;border-bottom:1px solid var(--line);padding:18px 30px}
+.chat header strong,.chat header small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat header strong{font-size:17px;font-weight:800}
+.history{overflow-y:auto;overflow-anchor:none;padding:15px clamp(18px,4vw,74px);display:flex;flex-direction:column;gap:8px}
+.history>*{flex-shrink:0}
+.day{font-size:12px;text-align:center;font-weight:700;color:var(--muted);margin:15px 0 24px}
+.bubble{width:fit-content;max-width:76%;padding:11px 16px 8px;background:white;border-radius:20px 20px 20px 5px;box-shadow:0 2px 5px #3029550a;white-space:pre-wrap;overflow-wrap:anywhere}
+.mine{margin-left:auto;border-radius:20px 20px 5px;background:var(--purple);color:white}
+.time{font-size:10px;display:flex;align-items:center;justify-content:flex-end;gap:4px;opacity:.8;margin-top:4px}
+.READ{color:#8fffe7}
+.composer{margin:12px 4% 25px;background:white;display:flex;align-items:center;gap:10px;padding:10px;border-radius:20px;border:1px solid var(--line);box-shadow:0 4px 18px #201f3809}
+.composer textarea{flex:1;resize:none;outline:none;background:none;border:none;min-width:0;padding:8px}
+.composer:focus-within{border-color:#c7baff}
+.send{width:43px;height:43px;padding:0;flex:none;border-radius:14px}
+.back{display:none}
+.toast-error{position:absolute;z-index:5;top:84px;left:50%;transform:translateX(-50%);background:#392d46;color:white;padding:12px 20px;border-radius:12px}

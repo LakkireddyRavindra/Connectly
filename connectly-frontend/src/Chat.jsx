@@ -2,6 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react'
 import {Link} from 'react-router-dom'
 import {ArrowLeft,Send,Check,CheckCheck} from 'lucide-react'
 import {Avatar,Notice,useData} from './ui'
+import {Upload,Attachment} from './Media'
 import {clock} from './Conversations'
 import {api,problem} from './api'
 
@@ -121,12 +122,13 @@ export default function Chat({id,user,socket,refresh}){
  const date=new Date(m.createdAt),mine=m.senderId===user.id
  return <div className="message" key={m.id}>
  {(!i||date.toDateString()!==new Date(rows[i-1].createdAt).toDateString())&&<div className="day">{date.toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'})}</div>}
- <div className={'bubble '+(mine?'mine':'')}>{m.content}
+ <div className={'bubble '+(mine?'mine':'')}>{m.mediaId?<Attachment item={m}/>:m.content}
  <span className="time">{clock(m.createdAt)}{mine&&m.status&&<span title={m.status} aria-label={m.status} className={m.status}>{m.status==='SENT'?<Check size={14}/>:<CheckCheck size={16}/>}</span>}</span>
  </div></div>
  })}
  </div>
  <form className="composer" onSubmit={submit}>
+ {peer&&<Upload id={id} onError={warn} onSent={message=>{bottom.current=true;add([{...message,senderId:user.id}]);refresh()}}/>}
  <textarea value={draft} rows={1} aria-label="Message" placeholder="Write a message…" maxLength={4000} disabled={!!sending||!peer} onChange={e=>change(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing)submit(e)}}/>
  <button className="btn btn-primary send" aria-label="Send message" disabled={!connected||!draft.trim()||!!sending}><Send size={19}/></button>
  </form></div>

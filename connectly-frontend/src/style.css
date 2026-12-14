@@ -90,3 +90,8 @@ aside h2{font-size:27px}
 .send{width:43px;height:43px;padding:0;flex:none;border-radius:14px}
 .back{display:none}
 .toast-error{position:absolute;z-index:5;top:84px;left:50%;transform:translateX(-50%);background:#392d46;color:white;padding:12px 20px;border-radius:12px}
+.composer{position:relative}
+.upload{position:absolute;bottom:105%;left:0;background:white;border:1px solid var(--line);border-radius:12px;padding-left:15px;display:flex;align-items:center;gap:12px}
+progress{accent-color:var(--purple)}
+.bubble img,.bubble video{display:block;width:min(340px,100%);max-height:42vh;border-radius:12px;object-fit:contain}
+.media-load{color:inherit;display:flex;gap:8px;align-items:center}

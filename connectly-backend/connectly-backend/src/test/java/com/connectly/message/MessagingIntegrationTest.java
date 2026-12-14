@@ -1,6 +1,7 @@
 package com.connectly.message;
 
 import com.connectly.block.service.BlockService;
+import com.connectly.chatrequest.service.ChatRequestService;
 import com.connectly.conversation.service.ConversationService;
 import com.connectly.message.dto.ChatDtos.Send;
 import com.connectly.message.service.MessageService;
@@ -22,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "server.address=127.0.0.1")
+        properties = {"server.address=127.0.0.1", "connectly.chat.presence-grace=700ms"})
 class MessagingIntegrationTest {
     private final int port;
     private final JdbcClient db;
@@ -32,12 +33,13 @@ class MessagingIntegrationTest {
     private final MessageService messages;
     private final BlockService blocks;
     private final TransactionTemplate tx;
+    private final ChatRequestService requests;
     private long a, b, outsider, chat;
 
     @Autowired
     MessagingIntegrationTest(@LocalServerPort int port, JdbcClient db, JwtEncoder encoder, JsonMapper json,
                              ConversationService conversations, MessageService messages, BlockService blocks,
-                             TransactionTemplate tx) {
+                             TransactionTemplate tx, ChatRequestService requests) {
         this.port = port;
         this.db = db;
         this.encoder = encoder;
@@ -46,6 +48,7 @@ class MessagingIntegrationTest {
         this.messages = messages;
         this.blocks = blocks;
         this.tx = tx;
+        this.requests = requests;
     }
 
     private long user() {
@@ -61,13 +64,166 @@ class MessagingIntegrationTest {
         a = user();
         b = user();
         outsider = user();
-        chat = conversations.createDirect(a, b);
+        requests.accept(b, requests.send(a,b).id());
+        chat = conversations.list(a).getFirst().id();
     }
 
     @AfterEach
     void cleanup() {
         db.sql("DELETE FROM conversations WHERE id=?").param(chat).update();
         db.sql("DELETE FROM users WHERE id IN (?,?,?)").params(a,b,outsider).update();
+    }
+
+    private void listen(StompClient client, String queue) throws Exception {
+        client.subscribe("/user/queue/" + queue);
+        client.subscribe("/user/queue/errors");
+        // A reply on this socket confirms both subscriptions were processed.
+        client.send("delivered", "{\"messageId\":9223372036854775807}");
+        client.payload("errors");
+    }
+
+    private String readThrough(long id) {
+        return "{\"conversationId\":" + chat + ",\"upToMessageId\":" + id + "}";
+    }
+
+    private void receipt(StompClient client, long id, String status) throws Exception {
+        var event = json.readTree(client.payload("receipts"));
+        assertEquals(status, event.get("status").asString());
+        assertEquals(id, event.get("messageId").asLong());
+        assertEquals(chat, event.get("conversationId").asLong());
+        assertEquals(b, event.get("userId").asLong());
+    }
+
+    @Test
+    void deliveryAndCumulativeReadAreMonotonicAndOnlyCountIncomingMessages() throws Exception {
+        long first = messages.send(a, new Send(chat, "one", "test")).id();
+        long own = messages.send(b, new Send(chat, "own", "test")).id();
+        long second = messages.send(a, new Send(chat, "two", "test")).id();
+        long last = messages.send(a, new Send(chat, "three", "test")).id();
+        db.sql("DELETE FROM message_receipts WHERE message_id=?").param(second).update();
+        assertEquals(3, conversations.detail(chat,b).unreadCount());
+        try (var sender = connect(a); var reader = connect(b)) {
+            listen(sender, "receipts");
+            String delivery = "{\"messageId\":" + first + "}";
+            reader.send("delivered", delivery);
+            receipt(sender, first, "DELIVERED");
+            var deliveredAt = db.sql("SELECT delivered_at FROM message_receipts WHERE message_id=?")
+                    .param(first).query(java.sql.Timestamp.class).single();
+            assertEquals(3, conversations.detail(chat,b).unreadCount());
+            reader.send("delivered", delivery);
+            reader.send("read", readThrough(second));
+            receipt(sender, second, "READ");
+            assertEquals(1, conversations.detail(chat,b).unreadCount());
+            assertEquals(1, conversations.list(a).getFirst().unreadCount());
+            assertTrue(delivered(second));
+            assertFalse(delivered(last));
+            assertTrue(db.sql("""
+                    SELECT user_id = ? AND delivered_at IS NULL AND read_at IS NULL
+                    FROM message_receipts WHERE message_id = ?
+                    """).params(a,own).query(Boolean.class).single());
+            assertEquals(deliveredAt, db.sql("SELECT delivered_at FROM message_receipts WHERE message_id=?")
+                    .param(first).query(java.sql.Timestamp.class).single());
+            var readAt = db.sql("SELECT read_at FROM message_receipts WHERE message_id=?")
+                    .param(second).query(java.sql.Timestamp.class).single();
+            reader.send("read", readThrough(second));
+            reader.send("read", readThrough(first));
+            reader.send("delivered", delivery);
+            reader.send("read", readThrough(last));
+            receipt(sender, last, "READ");
+            assertEquals(readAt, db.sql("SELECT read_at FROM message_receipts WHERE message_id=?")
+                    .param(second).query(java.sql.Timestamp.class).single());
+            assertEquals(0, conversations.list(b).getFirst().unreadCount());
+        }
+    }
+
+    @Test
+    void readRequiresMembershipAndAnAnchorInThisConversation() throws Exception {
+        long id = messages.send(a, new Send(chat,"one","test")).id();
+        long other = conversations.createDirect(a, outsider);
+        try (var stranger = connect(outsider); var reader = connect(b)) {
+            long foreign = messages.send(a, new Send(other,"two","test")).id();
+            stranger.subscribe("/user/queue/errors");
+            stranger.send("read", readThrough(id));
+            assertEquals(404, json.readTree(stranger.payload("errors")).get("status").asInt());
+            reader.subscribe("/user/queue/errors");
+            reader.send("read", readThrough(foreign));
+            assertEquals(404, json.readTree(reader.payload("errors")).get("status").asInt());
+            assertEquals(1, conversations.detail(chat,b).unreadCount());
+        } finally {
+            db.sql("DELETE FROM conversations WHERE id=?").param(other).update();
+        }
+    }
+
+    @Test
+    void typingIsPrivateTransientAndBlockedInBothDirections() throws Exception {
+        try (var sender = connect(a); var peer = connect(b); var stranger = connect(outsider)) {
+            listen(peer, "typing");
+            listen(stranger, "typing");
+            sender.subscribe("/user/queue/errors");
+            String start = "{\"conversationId\":" + chat + ",\"typing\":true}";
+            sender.send("typing", start);
+            var event = json.readTree(peer.payload("typing"));
+            assertEquals(a, event.get("userId").asLong());
+            assertTrue(event.get("typing").asBoolean());
+            assertEquals(5000, event.get("expiresInMs").asInt());
+            sender.send("typing", start.replace("true","false"));
+            assertFalse(json.readTree(peer.payload("typing")).get("typing").asBoolean());
+            stranger.send("typing", start);
+            assertEquals(404, json.readTree(stranger.payload("errors")).get("status").asInt());
+            blocks.block(a,b);
+            sender.send("typing", start);
+            assertEquals(403, json.readTree(sender.payload("errors")).get("status").asInt());
+            peer.send("typing", start);
+            assertEquals(403, json.readTree(peer.payload("errors")).get("status").asInt());
+            peer.expectSilence();
+            assertEquals(0, count());
+            assertEquals(0, conversations.detail(chat,b).unreadCount());
+        }
+    }
+
+    private void presence(StompClient observer, long user, boolean online) throws Exception {
+        var event = json.readTree(observer.payload("presence"));
+        assertEquals(user, event.get("userId").asLong());
+        assertEquals(online, event.get("online").asBoolean());
+    }
+
+    @Test
+    void presenceTracksTwoTabsAndCancelsOfflineDuringReconnect() throws Exception {
+        try (var observer = connect(a); var stranger = connect(outsider)) {
+            listen(observer, "presence");
+            listen(stranger, "presence");
+            try (var first = connect(b); var second = connect(b)) {
+                presence(observer, b, true);
+                second.subscribe("/user/queue/presence");
+                presence(second, a, true);
+                first.close();
+                Thread.sleep(900);
+                observer.expectSilence();
+                stranger.expectSilence();
+            }
+            try (var reconnected = connect(b)) {
+                Thread.sleep(900);
+                observer.expectSilence();
+            }
+            presence(observer, b, false);
+            stranger.expectSilence();
+        }
+    }
+
+    @Test
+    void presenceExcludesBlockedAndPendingRelationships() throws Exception {
+        blocks.block(b,a);
+        requests.send(outsider,b);
+        try (var blocked = connect(a); var pending = connect(outsider)) {
+            listen(blocked, "presence");
+            listen(pending, "presence");
+            try (var peer = connect(b)) {
+                listen(peer, "presence");
+                peer.expectSilence();
+                blocked.expectSilence();
+                pending.expectSilence();
+            }
+        }
     }
 
     private String token(long user, int seconds) {

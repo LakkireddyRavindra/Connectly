@@ -162,3 +162,53 @@ and message ID index supports ordered history and cursor pagination.
 1. Why does reversing sender and receiver still conflict for pending requests?
 2. How can two senders reuse a client message ID safely?
 3. Why restrict sender deletion but cascade attachment deletion?
+
+## Phase 2 - Authentication
+
+Set DB_URL, DB_USERNAME and DB_PASSWORD for PostgreSQL. Use a dedicated test
+database for clean verify. Provide JWT_SECRET through the process environment
+for both tests and startup. Generate at least 32 cryptographically random bytes
+and use their Base64 text as the secret. The app uses the UTF-8 text directly
+and rejects blank values and keys shorter than 32 bytes. Length cannot prove
+entropy. Keep the same secret across instances. Set FRONTEND_ORIGIN to one
+exact origin such as http://localhost:5173. Omitting it denies cross-origin access.
+
+Boot 4.2's spring-boot-starter-security-oauth2-resource-server includes Security
+and Nimbus JOSE. This gives us the standard bearer filter and JWT verification
+without writing a parser or adding a second JWT library. Nimbus pins HS256,
+checks the connectly issuer, numeric subject and expiry with zero clock skew.
+Synchronize server clocks. No HTTP session, cookie auth or HTTP Basic is used.
+CSRF is disabled because browsers do not automatically attach the bearer header
+or the JSON refresh credential. Revisit CSRF before accepting cookies. Use HTTPS.
+
+| Route | Request and result |
+| --- | --- |
+| POST /api/auth/register | Send username, email, password and optional displayName. Returns 201 with a profile. Missing display name defaults to username. A case-insensitive duplicate returns 409. |
+| POST /api/auth/login | Send username and password. Returns accessToken, refreshToken, tokenType and expiresIn (900 seconds). Wrong credentials return the same 401 and run BCrypt even for an unknown username. |
+| GET /api/users/me | Send Authorization with Bearer and the JWT. Its subject selects the current user's profile. |
+| POST /api/auth/refresh | Send refreshToken in JSON. Each successful rotation returns a fresh token pair. |
+| POST /api/auth/logout | Send refreshToken in JSON. Returns 204 and revokes that family's refresh access. Discard both tokens locally. |
+
+Registration validates 3-30 lowercase letters, digits or underscores, an email
+and a password of at least eight characters within BCrypt's 72 UTF-8 byte limit.
+UserService stores only a cost-12 BCrypt hash. Login permits ten attempts per
+remote address per fixed minute, including successes. The in-memory counters
+reset on restart, differ across instances and may group users behind a proxy.
+The map caps distinct addresses at 10,000 per window. Use a shared limiter and
+trusted proxy configuration before scaling.
+
+V2 assigns each existing token a separate UUID and requires new logins to supply
+a family ID. A partial unique index allows one unrevoked token per family.
+The database stores SHA-256 hashes of random 256-bit refresh credentials.
+Each expires after 30 days. Rotation locks the family's oldest row, reads current
+state, revokes the active token and inserts its successor in one transaction.
+Replaying an ancestor commits family revocation before returning 401. Serialize
+client refresh calls because concurrent retries also count as replay. Retain
+ancestors while the family is active. Existing stateless access JWTs remain
+valid until expiry after logout or replay.
+
+### Review questions
+
+1. Why is a fast hash appropriate for random refresh credentials and unsuitable for passwords?
+2. Why must a replay response leave the revocation transaction committed?
+3. What would change if a browser sent refresh credentials in cookies?

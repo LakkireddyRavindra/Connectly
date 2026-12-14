@@ -212,3 +212,36 @@ valid until expiry after logout or replay.
 1. Why is a fast hash appropriate for random refresh credentials and unsuitable for passwords?
 2. Why must a replay response leave the revocation transaction committed?
 3. What would change if a browser sent refresh credentials in cookies?
+
+## Phase 3 - Profiles and username search
+
+All four routes require a bearer token. The user service returns only id,
+username, displayName, profileImage and bio. Registration shares this DTO.
+Neither email nor password hash is selected into a profile.
+
+- GET /api/users/me reads the caller ID from the validated JWT.
+- PUT /api/users/me replaces the caller's editable fields and advances updated_at.
+  Supply a nonblank displayName (100 characters maximum). Omitting profileImage
+  (2048 maximum) or bio (500 maximum) clears that field. Identity and credentials
+  cannot be changed here.
+- GET /api/users/{id} returns public fields or 404 for an unknown user.
+- GET /api/users/search?q=ann&page=0&size=20 searches username substrings.
+  Supply a nonblank query of at most 30 characters. Paging starts at zero and
+  defaults to 20 results. Positive sizes above 50 are capped at 50.
+
+The controller builds a Spring Data PageRequest. The repository escapes !, %
+and _ before binding the LIKE pattern. PostgreSQL compares lowercase values,
+excludes the caller and accounts that blocked them, then sorts by lowercase
+username and ID before applying the offset. One extra row determines hasNext.
+The response contains content, page, size and hasNext.
+
+Flyway V3 enables pg_trgm and adds a GIN index on lower(username) for substring
+matches. The database must provide pg_trgm and permit its installation or an
+administrator must enable it first. Very short patterns can still require a
+scan. No Maven dependencies were added.
+
+### Review questions
+
+1. Why does parameter binding alone leave LIKE wildcards active?
+2. What happens if blocked accounts are removed after pagination?
+3. How does using the JWT subject prevent edits to another user's profile?

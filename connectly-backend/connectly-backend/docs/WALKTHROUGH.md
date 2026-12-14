@@ -283,3 +283,34 @@ A uniqueness conflict returns 409 and rolls back the entire operation.
 1. Why should a reverse request require an explicit decision?
 2. Why check for a block again when accepting a pending request?
 3. What happens to the request if inserting the conversation fails?
+
+## Phase 5 - Conversations and message history
+
+All three routes take the user ID from the validated bearer token.
+
+- GET /api/conversations returns the caller's conversations in descending
+  activity order, using creation time for empty conversations. Each DTO includes
+  the peer's public profile, unreadCount and lastMessage. The latest message
+  by ID includes its type and up to 120 characters of preview text. Empty
+  conversations have no last message.
+- GET /api/conversations/{id} returns one summary. ConversationService exposes
+  assertMember(conversationId, userId) for every module accessing an existing
+  conversation. Detail and history use it and scope their SQL to the caller.
+  Missing conversations and non-members receive the same generic 404.
+- GET /api/conversations/{id}/messages?limit=30 returns content newest ID first.
+  Use nextBeforeId as beforeId for older messages while hasNext is true.
+  The cursor is exclusive. Positive limits up to 100 are allowed. The query
+  reads one extra row using the existing conversation and message ID index.
+
+One list query joins membership and peer data with PostgreSQL lateral subqueries
+for the latest message and unread count. Incoming messages without a receipt or
+with a null read_at count as unread. Own messages never count. Fetching history
+does not acknowledge reads. The integration test verifies one JdbcClient SQL
+call for both one and eleven conversations. Counting unread messages still
+requires examining matching history in PostgreSQL.
+
+### Review questions
+
+1. Why do missing conversations and unauthorized membership checks share a 404?
+2. Why does the next page exclude the cursor message?
+3. How can one SQL statement still become slower as history grows?

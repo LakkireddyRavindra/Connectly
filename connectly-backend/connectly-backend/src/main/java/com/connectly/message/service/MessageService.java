@@ -5,6 +5,8 @@ import com.connectly.common.exception.RequestFailure;
 import com.connectly.common.exception.ResourceNotFoundException;
 import com.connectly.conversation.service.ConversationService;
 import com.connectly.message.dto.ChatDtos.Send;
+import com.connectly.message.dto.ChatDtos.Receipt;
+import com.connectly.message.dto.ChatDtos.TypingIndicator;
 import com.connectly.message.dto.ChatDtos.Text;
 import com.connectly.message.repository.MessageRepository;
 import com.connectly.user.service.UserService;
@@ -15,6 +17,9 @@ import static org.springframework.http.HttpStatus.*;
 
 @Service
 public class MessageService {
+    public record ReceiptChanged(long sender, Receipt receipt) {}
+    public record TypingChanged(long peer, TypingIndicator indicator) {}
+
     public record Saved(Text message, long recipient, boolean firstSend) {}
 
     private final MessageRepository messages;
@@ -57,7 +62,35 @@ public class MessageService {
     public void delivered(long recipient, long messageId) {
         long conversation = messages.receiptConversation(messageId, recipient)
                 .orElseThrow(() -> new ResourceNotFoundException("Receipt unavailable"));
-        conversations.assertMember(conversation, recipient);
-        messages.markDelivered(messageId, recipient);
+        long peer = conversations.peerForMember(conversation, recipient);
+        if (messages.markDelivered(messageId, recipient)) {
+            notifyReceipt(peer, new Receipt(conversation, messageId, recipient, "DELIVERED"));
+        }
+    }
+
+    @Transactional
+    public void read(long recipient, long conversation, long upTo) {
+        long peer = conversations.peerForMember(conversation, recipient);
+        if (!messages.contains(conversation, upTo)) {
+            throw new ResourceNotFoundException("Message unavailable");
+        }
+        if (messages.readThrough(conversation, recipient, upTo) > 0) {
+            notifyReceipt(peer, new Receipt(conversation, upTo, recipient, "READ"));
+        }
+    }
+
+    private void notifyReceipt(long peer, Receipt receipt) {
+        if (!blocks.isBlockedEitherWay(peer, receipt.userId())) {
+            events.publishEvent(new ReceiptChanged(peer, receipt));
+        }
+    }
+
+    public void typing(long user, long conversation, boolean active) {
+        long peer = conversations.peerForMember(conversation, user);
+        if (blocks.isBlockedEitherWay(user, peer)) {
+            throw new RequestFailure(FORBIDDEN, "Messaging unavailable.");
+        }
+        events.publishEvent(new TypingChanged(peer,
+                new TypingIndicator(conversation, user, active, active ? 5000 : 0)));
     }
 }

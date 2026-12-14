@@ -13,6 +13,8 @@ import org.springframework.web.socket.WebSocketSession;
 
 @Component
 public class StompAuthorization implements ChannelInterceptor {
+    private static final java.util.Set<String> SENDS = java.util.Set.of(
+            "/app/chat.send", "/app/chat.delivered", "/app/chat.read", "/app/chat.typing");
     private static final Pattern TOPIC = Pattern.compile("/topic/conversations/([1-9][0-9]{0,18})");
     private static final Pattern PRIVATE = Pattern.compile("/user/queue/[a-zA-Z0-9_-]+");
     private final JwtDecoder decoder;
@@ -74,7 +76,7 @@ public class StompAuthorization implements ChannelInterceptor {
                 }
             }
             case SEND -> {
-                if (!"/app/chat.send".equals(destination) && !"/app/chat.delivered".equals(destination)) {
+                if (destination == null || !SENDS.contains(destination)) {
                     throw denied();
                 }
             }

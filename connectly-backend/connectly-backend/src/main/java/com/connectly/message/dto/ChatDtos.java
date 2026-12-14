@@ -11,6 +11,15 @@ public final class ChatDtos {
 
     public record Delivered(@Positive long messageId) {}
 
+    public record Read(@Positive long conversationId,
+                       @Positive @com.fasterxml.jackson.annotation.JsonAlias("messageId") long upToMessageId) {}
+
+    public record Receipt(long conversationId, long messageId, long userId, String status) {}
+
+    public record Typing(@Positive long conversationId, @NotNull Boolean typing) {}
+
+    public record TypingIndicator(long conversationId, long userId, boolean typing, int expiresInMs) {}
+
     public record Text(long id, long conversationId, long senderId, String clientMessageId,
                        String content, Instant createdAt) {}
 

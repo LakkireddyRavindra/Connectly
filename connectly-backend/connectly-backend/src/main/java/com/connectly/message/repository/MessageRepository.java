@@ -45,10 +45,31 @@ public class MessageRepository {
                 """).params(message, recipient).query(Long.class).optional();
     }
 
-    public void markDelivered(long message, long recipient) {
-        db.sql("""
+    public boolean contains(long conversation, long message) {
+        return db.sql("SELECT EXISTS (SELECT 1 FROM messages WHERE conversation_id = ? AND id = ?)")
+                .params(conversation, message).query(Boolean.class).single();
+    }
+
+    public int readThrough(long conversation, long recipient, long upTo) {
+        // Include older messages without receipt rows, consistent with the unread query.
+        return db.sql("""
+                INSERT INTO message_receipts AS r (message_id, user_id, delivered_at, read_at)
+                SELECT m.id, ?, statement_timestamp(), statement_timestamp()
+                FROM messages m
+                LEFT JOIN message_receipts old ON old.message_id = m.id AND old.user_id = ?
+                WHERE m.conversation_id = ? AND m.sender_id <> ? AND m.id <= ? AND old.read_at IS NULL
+                ORDER BY m.id
+                ON CONFLICT (message_id, user_id) DO UPDATE
+                SET delivered_at = coalesce(r.delivered_at, excluded.delivered_at),
+                    read_at = greatest(r.delivered_at, excluded.read_at)
+                WHERE r.read_at IS NULL
+                """).params(recipient, recipient, conversation, recipient, upTo).update();
+    }
+
+    public boolean markDelivered(long message, long recipient) {
+        return db.sql("""
                 UPDATE message_receipts SET delivered_at = clock_timestamp()
                 WHERE message_id = ? AND user_id = ? AND delivered_at IS NULL
-                """).params(message, recipient).update();
+                """).params(message, recipient).update() == 1;
     }
 }

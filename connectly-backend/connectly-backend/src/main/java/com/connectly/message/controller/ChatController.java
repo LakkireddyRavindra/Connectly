@@ -30,6 +30,16 @@ public class ChatController {
         messages.delivered(Long.parseLong(caller.getName()), input.messageId());
     }
 
+    @MessageMapping("/chat.read")
+    public void read(Principal caller, @Valid @Payload Read input) {
+        messages.read(Long.parseLong(caller.getName()), input.conversationId(), input.upToMessageId());
+    }
+
+    @MessageMapping("/chat.typing")
+    public void typing(Principal caller, @Valid @Payload Typing input) {
+        messages.typing(Long.parseLong(caller.getName()), input.conversationId(), input.typing());
+    }
+
     @MessageExceptionHandler
     @SendToUser(value = "/queue/errors", broadcast = false)
     public Failure failure(Exception ex) {

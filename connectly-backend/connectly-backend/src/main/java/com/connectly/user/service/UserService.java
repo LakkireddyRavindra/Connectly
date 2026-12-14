@@ -28,11 +28,10 @@ public class UserService {
         var credentials = users.credentials(username);
         String hash = credentials.map(UserRepository.Credentials::passwordHash).orElse(dummyHash);
         return encoder.matches(password, hash)
-                ? credentials.map(UserRepository.Credentials::id) : Optional.empty();;
+                ? credentials.map(UserRepository.Credentials::id) : Optional.empty();
     }
 
     public UserProfile profile(long id) {
         return users.find(id).orElseThrow(() -> new ResourceNotFoundException("User unavailable"));
     }
 }
-

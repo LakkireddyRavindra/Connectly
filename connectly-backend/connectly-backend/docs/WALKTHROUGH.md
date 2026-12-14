@@ -124,3 +124,41 @@ From the Maven project directory, run `.\mvnw.cmd "-Dtest=GlobalExceptionHandler
 1. Why should the service throw a missing-resource exception instead of returning an HTTP response?
 2. Why might a validation failure occur before a controller method runs?
 3. How could a stack trace or query string expose private data even if the message field is generic?
+
+## Flyway V1 - initial PostgreSQL schema
+
+Boot's spring-boot-starter-flyway runs migrations before JPA validation.
+The runtime flyway-database-postgresql module provides PostgreSQL support.
+Boot manages both versions. The existing JDBC driver connects using the
+datasource environment settings. Flyway reads db/migration, applies V1 once
+and records its checksum in flyway_schema_history. Use V2 for later changes.
+Hibernate stays on validate.
+
+Every table uses a generated-always bigint identity primary key for a unique,
+non-null row reference. All foreign keys are required so dependent rows have
+owners. All timestamps use timestamptz to represent instants. Creation, initial
+update and join times default to now() and cannot be null. Writers must advance
+updated_at on edits. Optional timestamps represent events that have yet to occur.
+
+| Table | Rules and reasons |
+| --- | --- |
+| users | Required username, email, password hash and display name give each account login credentials and a visible name. Separate unique lower() indexes stop case variants of either login identifier. Bio and profile image are optional. |
+| chat_requests | Sender and receiver must differ to prevent self-requests. Status starts PENDING and permits only PENDING, ACCEPTED, REJECTED or CANCELLED. A partial unique index sorts the two IDs with least/greatest so concurrent opposite requests conflict while resolved history remains possible. Deleting either user removes obsolete requests. |
+| conversations | Required type defaults to ONE_TO_ONE. Low ID must be less than high ID to exclude self-chat and reversed pairs. Pair uniqueness prevents duplicate threads. Both user references restrict deletion to preserve shared history. |
+| conversation_participants | Unique conversation and user prevent duplicate membership. Deleting a conversation removes memberships. Restrict user deletion to preserve membership history. The service must add both members of the stored pair and authorize access. |
+| messages | Required type limits payloads to TEXT, IMAGE or VIDEO. Content may be absent for media. Required client ID is unique per conversation and sender so retries cannot insert duplicates. Conversation deletion removes messages. Sender deletion is restricted to preserve authorship. |
+| message_attachments | Required storage key, file name, MIME type and nonnegative byte count identify and describe the file. Message deletion removes dependent metadata. Storage cleanup is separate. |
+| message_receipts | One row per message and recipient keeps delivery and read times together. Removing either parent removes obsolete receipts. |
+| user_blocks | Distinct users prevent self-blocks. A unique ordered pair prevents duplicates while allowing reciprocal blocks. Deleting either account clears the relationship. |
+| refresh_tokens | A required unique hash identifies one session without storing raw tokens. Expiry is mandatory to bound lifetime. Revocation time is optional for active sessions. Account deletion removes all its sessions. |
+
+Unique indexes cover lookups by their leading columns. Additional indexes cover
+request inbox and outbox by status, high user, participant user, message sender,
+attachment message, receipt user, blocked user and token owner. The conversation
+and message ID index supports ordered history and cursor pagination.
+
+### Review questions
+
+1. Why does reversing sender and receiver still conflict for pending requests?
+2. How can two senders reuse a client message ID safely?
+3. Why restrict sender deletion but cascade attachment deletion?

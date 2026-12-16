@@ -71,11 +71,17 @@ public class ChatRequestRepository {
     }
 
     public List<ChatRequestView> sent(long user, Duration cooldown) {
-        return db.sql("SELECT r.*, (" + LATEST_REJECTION + ") AS latest_rejection "
-                + "FROM chat_requests r WHERE r.sender_id = ? ORDER BY r.id DESC")
+        return db.sql("SELECT r.*, (" + LATEST_REJECTION + """
+                ) AND NOT EXISTS (
+                    SELECT 1 FROM conversations c
+                    WHERE c.user_low_id = least(r.sender_id, r.receiver_id)
+                      AND c.user_high_id = greatest(r.sender_id, r.receiver_id)
+                ) AS show_cooldown
+                FROM chat_requests r WHERE r.sender_id = ? ORDER BY r.id DESC
+                """)
                 .param(user).query((rs, row) -> {
                     var item = ROW.mapRow(rs, row);
-                    return rs.getBoolean("latest_rejection")
+                    return rs.getBoolean("show_cooldown")
                             ? item.withRetryAt(item.updatedAt().plus(cooldown)) : item;
                 }).list();
     }

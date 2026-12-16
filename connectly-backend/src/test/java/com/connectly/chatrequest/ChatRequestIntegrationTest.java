@@ -181,6 +181,9 @@ class ChatRequestIntegrationTest {
         long reverse = pending(b,a);
         act(a, reverse, "accept").andExpect(status().isOk());
         assertConversation();
+        as(a, get(ROOT + "/sent")).andExpect(jsonPath("$[0].retryAt").doesNotExist());
+        as(b, get(ROOT + "/sent")).andExpect(jsonPath("$[0].retryAt").doesNotExist())
+                .andExpect(jsonPath("$[1].retryAt").doesNotExist());
     }
 
     @Test

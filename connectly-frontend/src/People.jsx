@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { remainingTime } from "./cooldown.js";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Check, UserPlus } from "lucide-react";
 import { api, problem } from "./api";
 import { Avatar, Finder, useData, Notice, Loading, Empty } from "./ui";
@@ -57,6 +57,11 @@ export function People({ rev, refresh }) {
     250,
   );
   const { data: sent, error: sentError } = useData("/chat-requests/sent", rev);
+  const { data: chats, error: chatError } = useData("/conversations", rev);
+  const chatByPeer = useMemo(
+    () => new Map(chats?.map(({ peer, id }) => [peer.id, id])),
+    [chats],
+  );
   const latest = useMemo(() => {
     const byPerson = new Map();
     // The sent endpoint returns newest first.
@@ -90,7 +95,7 @@ export function People({ rev, refresh }) {
         }}
         placeholder="Search by username"
       />
-      <Notice error={error || failure || sentError} />
+      <Notice error={error || failure || sentError || chatError} />
       {!q.trim() ? (
         <Empty title="Find a friend">
           Enter all or part of their username.
@@ -104,12 +109,20 @@ export function People({ rev, refresh }) {
       )}
       {data?.content.map((person) => (
         <Person key={person.id} person={person}>
-          <InviteButton
-            busy={status[person.id] === "busy" || (!sent && !sentError)}
-            request={status[person.id]?.id > (latest.get(person.id)?.id ?? 0)
-              ? status[person.id] : latest.get(person.id)}
-            invite={() => invite(person.id)}
-          />
+          {chatByPeer.has(person.id) ? (
+            <Link className="btn btn-light" to={"/messages/" + chatByPeer.get(person.id)}>
+              Open chat
+            </Link>
+          ) : !chats && !chatError ? (
+            <span role="status">Loading…</span>
+          ) : (
+            <InviteButton
+              busy={status[person.id] === "busy" || (!sent && !sentError)}
+              request={status[person.id]?.id > (latest.get(person.id)?.id ?? 0)
+                ? status[person.id] : latest.get(person.id)}
+              invite={() => invite(person.id)}
+            />
+          )}
         </Person>
       ))}
       {data && (page > 0 || data.hasNext) && (

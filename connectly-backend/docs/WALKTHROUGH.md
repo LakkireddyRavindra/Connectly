@@ -267,7 +267,8 @@ either direction (403), existing conversations and pending duplicates (409).
 A reverse pending request returns 409 with instructions to review the inbox.
 Sending a request never silently accepts another person's invitation. Blocking
 keeps pending history and prevents acceptance while either block exists.
-Rejection starts a seven-day cooldown for the pair in both directions. Set
+Rejection delays only the original sender. The recipient can send a request back immediately.
+The sent list includes retryAt for rejected requests, calculated from the decision time. Set
 CHAT_REQUEST_REJECTION_COOLDOWN to a duration such as 48h to override it.
 Cancellation allows a new request immediately.
 

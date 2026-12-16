@@ -70,7 +70,7 @@ export default function Workspace({ user }) {
           </small>
         )}
         <Routes>
-          <Route path="search" element={<People />} />
+          <Route path="search" element={<People rev={rev} refresh={refresh} />} />
           <Route
             path="requests"
             element={<Requests rev={rev} refresh={refresh} />}

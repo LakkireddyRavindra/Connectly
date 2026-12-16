@@ -36,9 +36,9 @@ public class ChatRequestRepository {
     public Optional<Instant> lastRejection(long a, long b) {
         return db.sql("""
                 SELECT updated_at FROM chat_requests WHERE status = 'REJECTED'
-                AND (sender_id, receiver_id) IN ((?, ?), (?, ?))
+                AND sender_id = ? AND receiver_id = ?
                 ORDER BY updated_at DESC LIMIT 1
-                """).params(a, b, b, a).query((rs, row) -> rs.getTimestamp(1).toInstant()).optional();
+                """).params(a, b).query((rs, row) -> rs.getTimestamp(1).toInstant()).optional();
     }
 
     public ChatRequestView insert(long sender, long receiver) {

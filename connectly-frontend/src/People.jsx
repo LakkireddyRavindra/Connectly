@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { remainingTime } from "./cooldown.js";
 import { useNavigate } from "react-router-dom";
 import { Check, UserPlus } from "lucide-react";
 import { api, problem } from "./api";
@@ -16,7 +17,30 @@ function Person({ person, children }) {
     </article>
   );
 }
-export function People() {
+function InviteButton({ request, busy, invite }) {
+  const [now, setNow] = useState(Date.now);
+  const remaining = remainingTime(request?.retryAt, now);
+  const waiting = Boolean(remaining);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [waiting]);
+  const pending = request?.status === "PENDING";
+  return (
+    <button className="btn btn-light" disabled={busy || pending || waiting} onClick={invite}>
+      {waiting ? (
+        <span style={{ fontVariantNumeric: "tabular-nums" }}>Retry in {remaining}</span>
+      ) : pending ? (
+        <><Check size={16} /> Sent</>
+      ) : (
+        <><UserPlus size={16} /> {busy ? "Sending…" : "Request"}</>
+      )}
+    </button>
+  );
+}
+
+export function People({ rev, refresh }) {
   const [q, query] = useState(""),
     [page, setPage] = useState(0),
     [status, setStatus] = useState({}),
@@ -32,15 +56,26 @@ export function People() {
     0,
     250,
   );
+  const { data: sent, error: sentError } = useData("/chat-requests/sent", rev);
+  const latest = useMemo(() => {
+    const byPerson = new Map();
+    // The sent endpoint returns newest first.
+    for (const item of sent || []) {
+      if (!byPerson.has(item.receiverId)) byPerson.set(item.receiverId, item);
+    }
+    return byPerson;
+  }, [sent]);
   async function invite(id) {
     fail("");
     setStatus((old) => ({ ...old, [id]: "busy" }));
     try {
-      await api.post("/chat-requests", { receiverId: id });
-      setStatus((old) => ({ ...old, [id]: "sent" }));
+      const { data: item } = await api.post("/chat-requests", { receiverId: id });
+      setStatus((old) => ({ ...old, [id]: item }));
     } catch (e) {
       fail(problem(e));
       setStatus((old) => ({ ...old, [id]: null }));
+    } finally {
+      refresh();
     }
   }
   return (
@@ -55,7 +90,7 @@ export function People() {
         }}
         placeholder="Search by username"
       />
-      <Notice error={error || failure} />
+      <Notice error={error || failure || sentError} />
       {!q.trim() ? (
         <Empty title="Find a friend">
           Enter all or part of their username.
@@ -69,23 +104,12 @@ export function People() {
       )}
       {data?.content.map((person) => (
         <Person key={person.id} person={person}>
-          <button
-            className="btn btn-light"
-            disabled={!!status[person.id]}
-            onClick={() => invite(person.id)}
-          >
-            {status[person.id] === "sent" ? (
-              <>
-                <Check size={16} />
-                Sent
-              </>
-            ) : (
-              <>
-                <UserPlus size={16} />
-                Request
-              </>
-            )}
-          </button>
+          <InviteButton
+            busy={status[person.id] === "busy" || (!sent && !sentError)}
+            request={status[person.id]?.id > (latest.get(person.id)?.id ?? 0)
+              ? status[person.id] : latest.get(person.id)}
+            invite={() => invite(person.id)}
+          />
         </Person>
       ))}
       {data && (page > 0 || data.hasNext) && (

@@ -70,7 +70,10 @@ public class ChatRequestService {
     }
 
     public List<ChatRequestView> sent(long caller) {
-        return requests.sent(caller);
+        return requests.sent(caller).stream()
+                .map(item -> item.status() == Status.REJECTED
+                        ? item.withRetryAt(item.updatedAt().plus(cooldown)) : item)
+                .toList();
     }
 
     @Transactional

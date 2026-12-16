@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "connectly.chat.rejection-cooldown=1d")
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE, printOnlyOnFailure = false)
 class ChatRequestIntegrationTest {
     private static final String ROOT = "/api/chat-requests";
@@ -170,15 +170,17 @@ class ChatRequestIntegrationTest {
     }
 
     @Test
-    void rejectionCooldownUsesDecisionTimeAndExpiresAfterSevenDays() throws Exception {
+    void rejectionOnlyDelaysOriginalSenderFromDecisionTime() throws Exception {
         long id = pending(a,b);
         db.sql("UPDATE chat_requests SET created_at=now()-interval '9 days' WHERE id=?").param(id).update();
         act(b,id,"reject").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
         send(a,b).andExpect(status().isConflict());
-        send(b,a).andExpect(status().isConflict());
-        db.sql("UPDATE chat_requests SET updated_at=now()-interval '167 hours' WHERE id=?").param(id).update();
+        as(a, get(ROOT + "/sent")).andExpect(jsonPath("$[0].retryAt").isNotEmpty());
+        long reverse = pending(b,a);
+        act(b,reverse,"cancel").andExpect(status().isOk());
+        db.sql("UPDATE chat_requests SET updated_at=now()-interval '23 hours' WHERE id=?").param(id).update();
         send(a,b).andExpect(status().isConflict());
-        db.sql("UPDATE chat_requests SET updated_at=now()-interval '168 hours 1 minute' WHERE id=?").param(id).update();
+        db.sql("UPDATE chat_requests SET updated_at=now()-interval '24 hours 1 minute' WHERE id=?").param(id).update();
         pending(a,b);
     }
 

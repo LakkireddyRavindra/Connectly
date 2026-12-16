@@ -15,4 +15,4 @@ connectly:
     max-video-size: ${MEDIA_VIDEO_MAX:50MB}
   chat:
     presence-grace: ${PRESENCE_GRACE:5s}
-    rejection-cooldown: ${CHAT_REQUEST_REJECTION_COOLDOWN:7d}
+    rejection-cooldown: ${CHAT_REQUEST_REJECTION_COOLDOWN:1d}

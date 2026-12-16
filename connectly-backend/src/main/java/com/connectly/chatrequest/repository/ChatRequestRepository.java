@@ -2,6 +2,7 @@ package com.connectly.chatrequest.repository;
 
 import com.connectly.chatrequest.dto.ChatRequestView;
 import com.connectly.chatrequest.dto.ChatRequestView.Status;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -33,12 +34,23 @@ public class ChatRequestRepository {
                 """).params(Math.min(a, b), Math.max(a, b)).query(Long.class).optional();
     }
 
-    public Optional<Instant> lastRejection(long a, long b) {
+    // Only the sender of the most recently rejected request in a pair waits.
+    private static final String LATEST_REJECTION = """
+            r.status = 'REJECTED' AND NOT EXISTS (
+                SELECT 1 FROM chat_requests newer
+                WHERE newer.status = 'REJECTED'
+                  AND least(newer.sender_id, newer.receiver_id) = least(r.sender_id, r.receiver_id)
+                  AND greatest(newer.sender_id, newer.receiver_id) = greatest(r.sender_id, r.receiver_id)
+                  AND (newer.updated_at, newer.id) > (r.updated_at, r.id)
+            )
+            """;
+
+    public Optional<Instant> lastRejection(long sender, long receiver) {
         return db.sql("""
-                SELECT updated_at FROM chat_requests WHERE status = 'REJECTED'
-                AND sender_id = ? AND receiver_id = ?
-                ORDER BY updated_at DESC LIMIT 1
-                """).params(a, b).query((rs, row) -> rs.getTimestamp(1).toInstant()).optional();
+                SELECT r.updated_at FROM chat_requests r
+                WHERE r.sender_id = ? AND r.receiver_id = ? AND
+                """ + LATEST_REJECTION).params(sender, receiver)
+                .query((rs, row) -> rs.getTimestamp(1).toInstant()).optional();
     }
 
     public ChatRequestView insert(long sender, long receiver) {
@@ -58,8 +70,13 @@ public class ChatRequestRepository {
                 .param(user).query(ROW).list();
     }
 
-    public List<ChatRequestView> sent(long user) {
-        return db.sql("SELECT * FROM chat_requests WHERE sender_id = ? ORDER BY id DESC")
-                .param(user).query(ROW).list();
+    public List<ChatRequestView> sent(long user, Duration cooldown) {
+        return db.sql("SELECT r.*, (" + LATEST_REJECTION + ") AS latest_rejection "
+                + "FROM chat_requests r WHERE r.sender_id = ? ORDER BY r.id DESC")
+                .param(user).query((rs, row) -> {
+                    var item = ROW.mapRow(rs, row);
+                    return rs.getBoolean("latest_rejection")
+                            ? item.withRetryAt(item.updatedAt().plus(cooldown)) : item;
+                }).list();
     }
 }

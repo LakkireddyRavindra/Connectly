@@ -170,6 +170,20 @@ class ChatRequestIntegrationTest {
     }
 
     @Test
+    void latestRejectorCanRequestBackEvenAfterAnEarlierRejection() throws Exception {
+        act(a, pending(b,a), "reject").andExpect(status().isOk());
+        as(b, get(ROOT + "/sent")).andExpect(jsonPath("$[0].retryAt").isNotEmpty());
+
+        act(b, pending(a,b), "reject").andExpect(status().isOk());
+        as(a, get(ROOT + "/sent")).andExpect(jsonPath("$[0].retryAt").isNotEmpty());
+        as(b, get(ROOT + "/sent")).andExpect(jsonPath("$[0].retryAt").doesNotExist());
+        send(a,b).andExpect(status().isConflict());
+        long reverse = pending(b,a);
+        act(a, reverse, "accept").andExpect(status().isOk());
+        assertConversation();
+    }
+
+    @Test
     void rejectionOnlyDelaysOriginalSenderFromDecisionTime() throws Exception {
         long id = pending(a,b);
         db.sql("UPDATE chat_requests SET created_at=now()-interval '9 days' WHERE id=?").param(id).update();

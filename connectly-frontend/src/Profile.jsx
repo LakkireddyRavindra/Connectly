@@ -22,12 +22,14 @@ async function thumbnail(file) {
 }
 
 export default function Profile({ user, onSave }) {
+  const [bio, setBio] = useState("");
   const dialog = useRef(null);
   const [image, setImage] = useState(user.profileImage);
   const [error, fail] = useState("");
   const [busy, setBusy] = useState(false);
 
   function open() {
+    setBio(user.bio || "");
     dialog.current.querySelector("form").reset();
     setImage(user.profileImage);
     fail("");
@@ -90,11 +92,13 @@ export default function Profile({ user, onSave }) {
             </label>
             <small>Use 3–30 lowercase letters, numbers or underscores. Sign in with this username.</small>
             <label>Display name
-              <input className="form-control" name="displayName" defaultValue={user.displayName} required maxLength={100} />
+              <input className="form-control" placeholder="e.g. Ravi Reddy" name="displayName" defaultValue={user.displayName} required maxLength={100} />
             </label>
+            <small>The name others see in conversations and search.</small>
             <label>Bio
-              <textarea className="form-control" name="bio" defaultValue={user.bio || ""} maxLength={500} rows={3} />
+              <textarea className="form-control" name="bio" placeholder="e.g. Java developer who loves hiking" value={bio} onChange={e => setBio(e.target.value)} maxLength={500} rows={3} />
             </label>
+            <small>Tell people about yourself. Visible on your profile. {bio.length}/500</small>
             <Notice error={error} />
             <div className="d-flex justify-content-end gap-2 mt-3">
               <button type="button" className="btn btn-light" onClick={() => dialog.current.close()}>Cancel</button>

@@ -7,6 +7,7 @@ import { Routes, Route, NavLink, Link } from "react-router-dom";
 import { MessagesSquare, UsersRound, Inbox, LogOut } from "lucide-react";
 import { Brand, Art } from "./Brand";
 import { People, Requests } from "./People";
+import Settings from "./Settings";
 import Profile from "./Profile";
 import { logout } from "./api";
 
@@ -49,6 +50,7 @@ export default function Workspace({ user, setUser }) {
             <Icon size={23} />
           </NavLink>
         ))}
+        <Settings />
         <Profile user={user} onSave={(updated) => {
           setUser((current) => current?.id === updated.id ? updated : current);
           refresh();

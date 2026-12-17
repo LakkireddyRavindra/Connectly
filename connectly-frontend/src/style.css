@@ -226,7 +226,7 @@ nav a.active {
   background: var(--purple);
   color: white;
 }
-.self {
+.settings {
   margin-top: auto;
 }
 aside {
@@ -239,7 +239,7 @@ aside h2 {
 }
 .room {
   display: grid;
-  background: #f8f8fc;
+  background: var(--canvas, #f8f8fc);
   min-height: 0;
   min-width: 0;
   overflow: hidden;
@@ -298,7 +298,7 @@ aside h2 {
 }
 .profile-editor {
   width: min(450px, 94vw);
-  color: #25243b;
+  color: var(--ink);
   text-align: left;
 }
 .profile-editor fieldset > label {
@@ -352,7 +352,7 @@ aside h2 {
 }
 .finder,
 .tabs {
-  background: #f5f5f9;
+  background: var(--canvas, #f5f5f9);
   padding: 12px 15px;
   border-radius: 14px;
   margin: 23px 0;
@@ -380,7 +380,7 @@ aside h2 {
   font-weight: 700;
 }
 .tabs button[aria-pressed="true"] {
-  background: white;
+  background: var(--bs-body-bg);
   color: var(--purple);
   box-shadow: 0 2px 8px #201f3810;
 }
@@ -404,7 +404,7 @@ aside h2 {
   text-decoration: none;
 }
 .thread:hover {
-  background: #f7f7fb;
+  background: var(--canvas, #f7f7fb);
 }
 .thread.active {
   background: var(--soft);
@@ -460,7 +460,7 @@ aside h2 {
   display: flex;
   align-items: center;
   gap: 13px;
-  background: white;
+  background: var(--bs-body-bg);
   border-bottom: 1px solid var(--line);
   padding: 18px 30px;
 }
@@ -497,7 +497,7 @@ aside h2 {
   width: fit-content;
   max-width: 76%;
   padding: 11px 16px 8px;
-  background: white;
+  background: var(--bs-body-bg);
   border-radius: 20px 20px 20px 5px;
   box-shadow: 0 2px 5px #3029550a;
   white-space: pre-wrap;
@@ -523,7 +523,7 @@ aside h2 {
 }
 .composer {
   margin: 12px 4% 25px;
-  background: white;
+  background: var(--bs-body-bg);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -572,7 +572,7 @@ aside h2 {
   position: absolute;
   bottom: 105%;
   left: 0;
-  background: white;
+  background: var(--bs-body-bg);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding-left: 15px;
@@ -692,7 +692,7 @@ progress {
     padding: 9px 5px calc(9px + env(safe-area-inset-bottom));
     gap: 0;
   }
-  .self {
+  .settings {
     margin-top: 0;
   }
   nav .brand,
@@ -730,3 +730,28 @@ progress {
     width: 85%;
   }
 }
+
+[data-bs-theme="dark"] {
+  --ink: #f1efff;
+  --muted: #b8b6cf;
+  --line: #393851;
+  --soft: #322e54;
+  --canvas: #161624;
+  --bs-body-bg: #222236;
+  --bs-body-color: var(--ink);
+  --purple: #7663eb;
+}
+[data-bs-theme="dark"] .btn-light { --bs-btn-bg: #393851; --bs-btn-color: white; --bs-btn-border-color: var(--line); }
+[data-bs-theme="dark"] .entry { background: var(--canvas); }
+dialog.nickname-dialog, .profile-card { background: var(--bs-body-bg); color: var(--ink); }
+.profile-editor fieldset > label { font-weight: 800; }
+.identity { position: relative; }
+.identity-button { display: flex; align-items: center; gap: 12px; max-width: 100%; text-align: left; }
+.profile-card {
+  position: absolute; top: 100%; z-index: 5; left: -30px;
+  width: min(310px, 78vw); padding: 18px; border: 1px solid var(--line);
+  box-shadow: 0 12px 32px #15153026; border-radius: 16px;
+  max-height: 60vh; overflow: auto; overflow-wrap: anywhere;
+}
+.profile-card b { display: block; margin-top: 12px; }
+.profile-card p { white-space: pre-wrap; }

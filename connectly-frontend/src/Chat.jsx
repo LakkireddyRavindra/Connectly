@@ -270,6 +270,8 @@ export default function Chat({ id, user, socket, refresh, rev }) {
   }, [sending]);
   const [renamed, setRenamed] = useState(null);
   const peer = renamed && renamed.thread === thread ? renamed.peer : thread?.peer;
+  const [showProfile, show] = useState(false);
+  const { data: profile } = useData(showProfile && peer ? "/users/" + peer.id : null, rev);
   const chatName = peer?.nickname || peer?.displayName;
   return (
     <div className="chat">
@@ -279,8 +281,12 @@ export default function Chat({ id, user, socket, refresh, rev }) {
         </Link>
         {peer && (
           <>
-            <Avatar person={peer} online={online[peer.id]} />
-            <div className="grow">
+            <div className="grow identity" onMouseEnter={() => show(true)} onMouseLeave={() => show(false)}>
+              <button className="identity-button" aria-expanded={showProfile}
+                onClick={() => show(true)} onBlur={() => show(false)}
+                onKeyDown={e => { if (e.key === "Escape") show(false); }}>
+                <Avatar person={peer} online={online[peer.id]} />
+                <span className="grow">
               <strong>{chatName}</strong>
               <small>
                 {!connected
@@ -291,6 +297,15 @@ export default function Chat({ id, user, socket, refresh, rev }) {
                       ? "Online"
                       : "@" + peer.username}
               </small>
+                </span>
+              </button>
+              {showProfile && <div className="profile-card">
+                <strong>{peer.displayName}</strong>
+                <small>@{peer.username}</small>
+                <b>Bio</b>
+                <p>{profile?.bio || "No bio yet."}</p>
+                {peer.nickname && <span>Your nickname: {peer.nickname}</span>}
+              </div>}
             </div>
             <NicknameEditor peer={peer} path={path} onSaved={(updated) => {
               setRenamed({ thread, peer: updated });

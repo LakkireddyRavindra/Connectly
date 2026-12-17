@@ -35,12 +35,13 @@ public class UserRepository {
                 """).param(id).query(UserProfile.class).optional();
     }
 
-    public Optional<UserProfile> update(long id, String name, String image, String bio) {
+    public Optional<UserProfile> update(long id, String username, String name, String image, String bio) {
         return db.sql("""
-                UPDATE users SET display_name = ?, profile_image = ?, bio = ?, updated_at = now()
+                UPDATE users SET username = coalesce(?, username), display_name = ?,
+                    profile_image = ?, bio = ?, updated_at = now()
                 WHERE id = ?
                 RETURNING id, username, display_name, profile_image, bio
-                """).param(name).param(image).param(bio).param(id).query(UserProfile.class).optional();
+                """).param(username).param(name).param(image).param(bio).param(id).query(UserProfile.class).optional();
     }
 
     public List<UserProfile> search(long caller, String query, Pageable page) {

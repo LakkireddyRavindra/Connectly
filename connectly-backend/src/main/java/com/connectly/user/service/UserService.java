@@ -1,6 +1,10 @@
 package com.connectly.user.service;
 
 import com.connectly.common.exception.ResourceNotFoundException;
+import com.connectly.common.exception.RequestFailure;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.core.io.Resource;
 import com.connectly.user.dto.UserProfile;
 import com.connectly.user.dto.ProfileUpdate;
 import com.connectly.user.dto.ProfilePage;
@@ -15,8 +19,10 @@ public class UserService {
     private final UserRepository users;
     private final PasswordEncoder encoder;
     private final String dummyHash;
+    private final ProfilePhotos photos;
 
-    public UserService(UserRepository users, PasswordEncoder encoder) {
+    public UserService(UserRepository users, PasswordEncoder encoder, ProfilePhotos photos) {
+        this.photos = photos;
         this.users = users;
         this.encoder = encoder;
         this.dummyHash = encoder.encode(java.util.UUID.randomUUID().toString());
@@ -35,8 +41,17 @@ public class UserService {
     }
 
     public UserProfile update(long id, ProfileUpdate body) {
-        return users.update(id, body.displayName().strip(), body.profileImage(), body.bio())
-                .orElseThrow(() -> new ResourceNotFoundException("User unavailable"));
+        String image = photos.prepare(body.profileImage(), profile(id).profileImage());
+        try {
+            return users.update(id, body.username(), body.displayName().strip(), image, body.bio())
+                    .orElseThrow(() -> new ResourceNotFoundException("User unavailable"));
+        } catch (DuplicateKeyException ex) {
+            throw new RequestFailure(HttpStatus.CONFLICT, "That username is taken. Choose another.");
+        }
+    }
+
+    public Resource photo(long id) {
+        return photos.load(profile(id).profileImage());
     }
 
     public ProfilePage search(long caller, String query, Pageable page) {

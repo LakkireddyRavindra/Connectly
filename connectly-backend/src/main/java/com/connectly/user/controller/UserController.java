@@ -31,6 +31,11 @@ public class UserController {
         return users.update(Long.parseLong(principal.getName()), body);
     }
 
+    @GetMapping(value = "/{id}/photo", produces = "image/jpeg")
+    public org.springframework.core.io.Resource photo(@PathVariable @Min(1) long id) {
+        return users.photo(id);
+    }
+
     @GetMapping("/{id}")
     public UserProfile profile(@PathVariable @Min(1) long id) {
         return users.profile(id);

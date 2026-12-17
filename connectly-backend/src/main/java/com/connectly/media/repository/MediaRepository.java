@@ -31,7 +31,9 @@ public class MediaRepository {
     }
 
     public boolean referenced(UUID key) {
-        return db.sql("SELECT EXISTS (SELECT 1 FROM message_attachments WHERE storage_key = ?)")
-                .param(key.toString()).query(Boolean.class).single();
+        return db.sql("""
+                SELECT EXISTS (SELECT 1 FROM message_attachments WHERE storage_key = ?)
+                    OR EXISTS (SELECT 1 FROM users WHERE profile_image = ?)
+                """).params(key.toString(), "avatar:" + key).query(Boolean.class).single();
     }
 }

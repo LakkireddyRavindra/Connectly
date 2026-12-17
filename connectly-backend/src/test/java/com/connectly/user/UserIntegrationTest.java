@@ -92,6 +92,45 @@ class UserIntegrationTest {
     }
 
     @Test
+    void usernameRemainsUniqueAfterEditing() throws Exception {
+        mvc.perform(put("/api/users/me").header("Authorization", bearer).contentType("application/json")
+                .content("""
+                    {"displayName":"Updated","username":"b%s_abc"}
+                    """.formatted(key))).andExpect(status().isConflict());
+    }
+
+    @Test
+    void changedNameAndPhotoAppearInSearchAndExistingChat() throws Exception {
+        long chat = db.sql("INSERT INTO conversations(user_low_id,user_high_id) VALUES (?,?) RETURNING id")
+                .params(me, other).query(Long.class).single();
+        db.sql("INSERT INTO conversation_participants(conversation_id,user_id) VALUES (?,?), (?,?)")
+                .params(chat, me, chat, other).update();
+        var bytes = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(32, 32, 1), "jpeg", bytes);
+        String image = java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
+        mvc.perform(put("/api/users/me").header("Authorization", bearer).contentType("application/json")
+                .content("""
+                    {"displayName":"Updated","username":"new%s","profileImage":"data:image/jpeg;base64,%s"}
+                    """.formatted(key, image))).andExpect(status().isOk());
+        String photo = db.sql("SELECT profile_image FROM users WHERE id=?").param(me).query(String.class).single();
+        var now = Instant.now();
+        var claims = JwtClaimsSet.builder().issuer("connectly").subject(Long.toString(other))
+                .issuedAt(now).expiresAt(now.plusSeconds(900)).build();
+        bearer = "Bearer " + encoder.encode(JwtEncoderParameters.from(
+                JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+        search("new" + key, 0, 12).andExpect(jsonPath("$.content[0].profileImage").value(photo));
+        mvc.perform(get("/api/conversations/" + chat).header("Authorization", bearer))
+                .andExpect(jsonPath("$.peer.username").value("new" + key))
+                .andExpect(jsonPath("$.peer.profileImage").value(photo));
+        mvc.perform(get("/api/users/" + me + "/photo").header("Authorization", bearer))
+                .andExpect(status().isOk()).andExpect(content().contentType("image/jpeg"));
+        mvc.perform(put("/api/users/me").header("Authorization", bearer).contentType("application/json")
+                .content("""
+                    {"displayName":"Other","profileImage":"%s"}
+                    """.formatted(photo))).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void invalidUpdateAndSearch() throws Exception {
         mvc.perform(put("/api/users/me").header("Authorization", bearer).contentType("application/json")
                 .content("{\"displayName\":\" \"}")).andExpect(status().isBadRequest());

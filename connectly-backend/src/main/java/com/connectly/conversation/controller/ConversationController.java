@@ -27,6 +27,16 @@ public class ConversationController {
         return conversations.list(Long.parseLong(caller.getName()));
     }
 
+    @GetMapping("/connections")
+    public List<com.connectly.conversation.repository.ConversationRepository.Connection> connections(Principal caller) {
+        return conversations.connections(Long.parseLong(caller.getName()));
+    }
+
+    @PostMapping("/{id}/visibility")
+    public void visibility(Principal caller, @PathVariable long id, @RequestParam ConversationService.Visibility action) {
+        conversations.visibility(id, Long.parseLong(caller.getName()), action);
+    }
+
     @GetMapping("/{id}")
     public ConversationView detail(Principal caller, @PathVariable @Positive long id) {
         return conversations.detail(id, Long.parseLong(caller.getName()));

@@ -57,9 +57,9 @@ export function People({ rev, refresh }) {
     250,
   );
   const { data: sent, error: sentError } = useData("/chat-requests/sent", rev);
-  const { data: chats, error: chatError } = useData("/conversations", rev);
+  const { data: chats, error: chatError } = useData("/conversations/connections", rev);
   const chatByPeer = useMemo(
-    () => new Map(chats?.map(({ peer, id }) => [peer.id, id])),
+    () => new Map(chats?.map(({ peerId, id }) => [peerId, id])),
     [chats],
   );
   const latest = useMemo(() => {

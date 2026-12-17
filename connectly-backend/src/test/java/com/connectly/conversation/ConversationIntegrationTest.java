@@ -139,6 +139,27 @@ class ConversationIntegrationTest {
     }
 
     @Test
+    void removePreservesHistoryDeleteClearsItAndOnlySendingRestoresTheList() throws Exception {
+        message(chat, bob, "Private history");
+        conversations.visibility(chat, alice, ConversationService.Visibility.HIDE);
+        read(alice, "").andExpect(jsonPath("$").isEmpty());
+        read(alice, "/connections").andExpect(jsonPath("$[0].peerId").value(bob));
+        read(alice, "/" + chat + "/messages").andExpect(jsonPath("$.content.length()").value(1));
+        read(alice, "").andExpect(jsonPath("$").isEmpty());
+        message(chat, alice, "Back");
+        read(alice, "").andExpect(jsonPath("$[0].id").value(chat));
+        conversations.visibility(chat, alice, ConversationService.Visibility.DELETE);
+        read(alice, "").andExpect(jsonPath("$").isEmpty());
+        read(alice, "/" + chat + "/messages").andExpect(jsonPath("$.content").isEmpty());
+        read(bob, "/" + chat + "/messages").andExpect(jsonPath("$.content.length()").value(2));
+        message(chat, bob, "New");
+        read(alice, "").andExpect(jsonPath("$[0].unreadCount").value(1));
+        read(alice, "/" + chat + "/messages").andExpect(jsonPath("$.content.length()").value(1));
+        conversations.visibility(chat, alice, ConversationService.Visibility.CLEAR);
+        read(alice, "").andExpect(jsonPath("$[0].lastMessage").isEmpty());
+    }
+
+    @Test
     void outsidersAndMissingConversationsHaveIdenticalErrors() throws Exception {
         mvc.perform(get(ROOT)).andExpect(status().isUnauthorized());
         assertThrows(ResourceNotFoundException.class, () -> conversations.assertMember(chat, outsider));

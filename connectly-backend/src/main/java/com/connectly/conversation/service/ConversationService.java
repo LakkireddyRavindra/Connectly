@@ -7,6 +7,7 @@ import com.connectly.conversation.dto.ConversationView;
 import com.connectly.conversation.dto.MessagePage;
 import com.connectly.conversation.repository.ConversationRepository;
 import java.util.List;
+import com.connectly.user.service.UserService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,7 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConversationService {
     private final ConversationRepository conversations;
 
-    public ConversationService(ConversationRepository conversations) {
+    private final UserService users;
+    private final ChatChanges changes;
+
+    public ConversationService(ConversationRepository conversations, UserService users, ChatChanges changes) {
+        this.users = users;
+        this.changes = changes;
         this.conversations = conversations;
     }
 
@@ -32,6 +38,19 @@ public class ConversationService {
             throw new ResourceNotFoundException("Conversation unavailable");
         }
         return detail(conversationId, userId);
+    }
+
+    public enum Visibility { CLEAR, HIDE, DELETE }
+
+    public List<ConversationRepository.Connection> connections(long user) {
+        return conversations.connections(user);
+    }
+
+    @Transactional
+    public void visibility(long chat, long user, Visibility action) {
+        users.lockPair(user, peerForMember(chat, user));
+        conversations.changeVisibility(chat, user, action != Visibility.HIDE, action != Visibility.CLEAR);
+        changes.refresh(chat, user);
     }
 
     public List<ConversationView> list(long userId) {

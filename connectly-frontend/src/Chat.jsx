@@ -6,6 +6,7 @@ import { Upload, Attachment } from "./Media";
 import { clock } from "./Conversations";
 import { api, problem } from "./api";
 
+import { VisibilityOptions } from "./ChatVisibility";
 import MessageActions from "./MessageActions";
 import { mergeMessages } from "./messages";
 
@@ -61,6 +62,7 @@ function ChatSettings({ peer, path, onSaved, thread, refresh }) {
             </button>
           </div>
         </form>
+        <VisibilityOptions id={thread.id} refresh={refresh} close={() => dialog.current?.close()} />
         <hr />
         <button className="btn btn-outline-danger w-100" disabled={saving} onClick={async () => {
           const undo = thread.blockedByMe;

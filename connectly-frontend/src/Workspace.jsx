@@ -81,7 +81,7 @@ export default function Workspace({ user, setUser }) {
           <Route
             path="*"
             element={
-              <Conversations online={socket.online} user={user} rev={rev} />
+              <Conversations refresh={refresh} online={socket.online} user={user} rev={rev} />
             }
           />
         </Routes>

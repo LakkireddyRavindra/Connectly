@@ -1,3 +1,4 @@
+import ChatVisibility from "./ChatVisibility";
 import { useState } from "react";
 import { NavLink, Link } from "react-router-dom";
 import { SquarePen, Image, Video } from "lucide-react";
@@ -30,7 +31,7 @@ function Preview({ last, user }) {
     </>
   );
 }
-export default function Conversations({ user, rev, online }) {
+export default function Conversations({ user, rev, online, refresh }) {
   const [filter, setFilter] = useState("");
   const { data, error } = useData("/conversations", rev);
   const visible = data?.filter(({ peer }) =>
@@ -67,7 +68,8 @@ export default function Conversations({ user, rev, online }) {
       )}
       {visible?.map(
         ({ id, peer, blockedMe, blockedByMe, lastMessage: last, unreadCount: count, createdAt }) => (
-          <NavLink className="person thread" key={id} to={"/messages/" + id}>
+          <div key={id} className="chat-entry">
+          <NavLink className="person thread" to={"/messages/" + id}>
             <Avatar person={peer} online={!blockedMe && !blockedByMe && online?.[peer.id]} />
             <div className="grow">
               <strong>{peer.nickname || peer.displayName}</strong>
@@ -80,6 +82,8 @@ export default function Conversations({ user, rev, online }) {
               {count > 0 && <b>{count}</b>}
             </div>
           </NavLink>
+          <ChatVisibility id={id} peer={peer} refresh={refresh} />
+          </div>
         ),
       )}
     </>

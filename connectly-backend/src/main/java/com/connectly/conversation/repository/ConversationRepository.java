@@ -69,8 +69,29 @@ public class ConversationRepository {
     }
 
     public List<ConversationView> list(long userId) {
-        return db.sql(SUMMARY + " ORDER BY coalesce(latest.created_at, c.created_at) DESC, c.id DESC")
+        return db.sql(SUMMARY + " AND mine.hidden_at IS NULL ORDER BY coalesce(latest.created_at, c.created_at) DESC, c.id DESC")
                 .param(userId).query(VIEW).list();
+    }
+
+    public record Connection(long id, long peerId) {}
+
+    public List<Connection> connections(long user) {
+        return db.sql("""
+                SELECT c.id, CASE WHEN c.user_low_id = p.user_id THEN c.user_high_id ELSE c.user_low_id END AS peer_id
+                FROM conversation_participants p JOIN conversations c ON c.id = p.conversation_id
+                WHERE p.user_id = ?
+                """).param(user).query(Connection.class).list();
+    }
+
+    public void changeVisibility(long chat, long user, boolean clear, boolean hide) {
+        db.sql("""
+                UPDATE conversation_participants
+                SET hidden_at = CASE WHEN ? THEN clock_timestamp() ELSE NULL END,
+                    cleared_through = CASE WHEN ? THEN greatest(cleared_through,
+                        (SELECT max(id) FROM messages WHERE conversation_id = ?)) ELSE cleared_through END,
+                    history_version = history_version + 1
+                WHERE conversation_id = ? AND user_id = ?
+                """).params(hide, clear, chat, chat, user).update();
     }
 
     public Optional<ConversationView> detail(long conversationId, long userId) {

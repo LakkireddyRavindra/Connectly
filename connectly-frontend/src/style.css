@@ -758,3 +758,7 @@ dialog.nickname-dialog, .profile-card { background: var(--bs-body-bg); color: va
 
 .time dialog { font-size: 1rem; white-space: normal; text-align: left; }
 .time { opacity: 1; }
+
+.chat-entry { display: flex; align-items: center; }
+.chat-entry .thread { min-width: 0; flex: 1; }
+.chat-entry > button { flex: none; width: 28px; color: var(--muted); }

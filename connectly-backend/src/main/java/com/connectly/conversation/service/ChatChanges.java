@@ -1,6 +1,7 @@
 package com.connectly.conversation.service;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -9,9 +10,9 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class ChatChanges {
     public record Change(long user, long conversationId) {}
     private final ApplicationEventPublisher events;
-    private final SimpMessagingTemplate broker;
+    private final ObjectProvider<SimpMessagingTemplate> broker;
 
-    public ChatChanges(ApplicationEventPublisher events, SimpMessagingTemplate broker) {
+    public ChatChanges(ApplicationEventPublisher events, ObjectProvider<SimpMessagingTemplate> broker) {
         this.events = events;
         this.broker = broker;
     }
@@ -22,6 +23,6 @@ public class ChatChanges {
 
     @TransactionalEventListener
     public void committed(Change change) {
-        broker.convertAndSendToUser(Long.toString(change.user()), "/queue/changes", change);
+        broker.getObject().convertAndSendToUser(Long.toString(change.user()), "/queue/changes", change);
     }
 }

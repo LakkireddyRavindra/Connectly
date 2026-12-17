@@ -15,6 +15,8 @@ public class ConversationRepository {
     private static final String SUMMARY = """
             SELECT c.id, c.conversation_type, c.created_at, peer.id AS peer_id,
                    peer.username, peer.display_name, peer.profile_image, mine.peer_nickname,
+                   EXISTS (SELECT 1 FROM user_blocks WHERE blocker_id = mine.user_id AND blocked_id = peer.id) AS blocked_by_me,
+                   EXISTS (SELECT 1 FROM user_blocks WHERE blocker_id = peer.id AND blocked_id = mine.user_id) AS blocked_me,
                    latest.id AS message_id, latest.sender_id, latest.message_type,
                    latest.preview, latest.created_at AS message_time, unread.total
             FROM conversation_participants mine
@@ -41,7 +43,8 @@ public class ConversationRepository {
         var preview = messageId == null ? null : new Preview(messageId, rs.getLong("sender_id"),
                 rs.getString("message_type"), rs.getString("preview"), rs.getTimestamp("message_time").toInstant());
         return new ConversationView(rs.getLong("id"), rs.getString("conversation_type"),
-                rs.getTimestamp("created_at").toInstant(), peer, preview, rs.getLong("total"));
+                rs.getTimestamp("created_at").toInstant(), peer, preview, rs.getLong("total"),
+                rs.getBoolean("blocked_by_me"), rs.getBoolean("blocked_me"));
     };
 
     private final JdbcClient db;

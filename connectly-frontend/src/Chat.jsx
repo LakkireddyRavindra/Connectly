@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Send, Check, CheckCheck, Pencil } from "lucide-react";
+import { ArrowLeft, Send, Check, CheckCheck, EllipsisVertical } from "lucide-react";
 import { Avatar, Notice, useData, Loading, Empty } from "./ui";
 import { Upload, Attachment } from "./Media";
 import { clock } from "./Conversations";
@@ -8,7 +8,7 @@ import { api, problem } from "./api";
 
 import { mergeMessages } from "./messages";
 
-function NicknameEditor({ peer, path, onSaved }) {
+function ChatSettings({ peer, path, onSaved, thread, refresh }) {
   const dialog = useRef(null);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -35,13 +35,14 @@ function NicknameEditor({ peer, path, onSaved }) {
 
   return (
     <>
-      <button className="icon" aria-label="Edit nickname" title="Edit nickname" onClick={open}>
-        <Pencil size={18} />
+      <button className="icon" aria-label="Chat settings" title="Chat settings" onClick={open}>
+        <EllipsisVertical />
       </button>
       <dialog ref={dialog} className="nickname-dialog" aria-labelledby="nickname-title"
         onCancel={(event) => saving && event.preventDefault()}>
         <form onSubmit={(event) => { event.preventDefault(); save(name.trim()); }}>
-          <h2 id="nickname-title">Edit nickname</h2>
+          <h2 id="nickname-title">Chat settings</h2>
+          <h3 className="fs-6">Edit nickname</h3>
           <p>Only you see this name for {peer.displayName} (@{peer.username}).</p>
           <input className="form-control" aria-label="Nickname" autoFocus maxLength={50}
             placeholder={peer.displayName} value={name} disabled={saving}
@@ -59,6 +60,18 @@ function NicknameEditor({ peer, path, onSaved }) {
             </button>
           </div>
         </form>
+        <hr />
+        <button className="btn btn-outline-danger w-100" disabled={saving} onClick={async () => {
+          const undo = thread.blockedByMe;
+          if (!undo && !confirm("Block @" + peer.username + "? Neither of you can send messages until unblocked.")) return;
+          setSaving(true);
+          try {
+            await api[undo ? "delete" : "post"]("/blocks/" + peer.id);
+            refresh();
+            dialog.current.close();
+          } catch (e) { setError(problem(e)); }
+          finally { setSaving(false); }
+        }}>{thread.blockedByMe ? "Unblock user" : "Block user"}</button>
       </dialog>
     </>
   );
@@ -272,6 +285,7 @@ export default function Chat({ id, user, socket, refresh, rev }) {
   const peer = renamed && renamed.thread === thread ? renamed.peer : thread?.peer;
   const [showProfile, show] = useState(false);
   const { data: profile } = useData(showProfile && peer ? "/users/" + peer.id : null, rev);
+  const blocked = thread?.blockedByMe || thread?.blockedMe;
   const chatName = peer?.nickname || peer?.displayName;
   return (
     <div className="chat">
@@ -285,11 +299,11 @@ export default function Chat({ id, user, socket, refresh, rev }) {
               <button className="identity-button" aria-expanded={showProfile}
                 onClick={() => show(true)} onBlur={() => show(false)}
                 onKeyDown={e => { if (e.key === "Escape") show(false); }}>
-                <Avatar person={peer} online={online[peer.id]} />
+                <Avatar person={peer} online={!blocked && online[peer.id]} />
                 <span className="grow">
               <strong>{chatName}</strong>
               <small>
-                {!connected
+                {blocked ? "@" + peer.username : !connected
                   ? "Reconnecting…"
                   : typing
                     ? "Typing…"
@@ -307,7 +321,7 @@ export default function Chat({ id, user, socket, refresh, rev }) {
                 {peer.nickname && <span>Your nickname: {peer.nickname}</span>}
               </div>}
             </div>
-            <NicknameEditor peer={peer} path={path} onSaved={(updated) => {
+            <ChatSettings thread={thread} refresh={refresh} peer={peer} path={path} onSaved={(updated) => {
               setRenamed({ thread, peer: updated });
               refresh();
             }} />
@@ -389,7 +403,9 @@ export default function Chat({ id, user, socket, refresh, rev }) {
           );
         })}
       </div>
-      <form className="composer" onSubmit={submit}>
+      {blocked ? <div className="p-3 text-center" role="status">
+        {thread.blockedByMe ? "You blocked this user. Open chat settings to unblock." : "This user has blocked you."}
+      </div> : <form className="composer" onSubmit={submit}>
         {peer && (
           <Upload
             id={id}
@@ -421,7 +437,7 @@ export default function Chat({ id, user, socket, refresh, rev }) {
         >
           <Send size={19} />
         </button>
-      </form>
+      </form>}
     </div>
   );
 }

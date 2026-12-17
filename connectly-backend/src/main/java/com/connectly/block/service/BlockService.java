@@ -5,6 +5,7 @@ import com.connectly.block.repository.BlockRepository;
 import com.connectly.common.exception.RequestFailure;
 import com.connectly.user.service.UserService;
 import java.util.List;
+import com.connectly.conversation.service.ChatChanges;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,7 +15,10 @@ public class BlockService {
     private final BlockRepository blocks;
     private final UserService users;
 
-    public BlockService(BlockRepository blocks, UserService users) {
+    private final ChatChanges changes;
+
+    public BlockService(BlockRepository blocks, UserService users, ChatChanges changes) {
+        this.changes = changes;
         this.blocks = blocks;
         this.users = users;
     }
@@ -30,11 +34,13 @@ public class BlockService {
         }
         users.lockPair(owner, target);
         blocks.add(owner, target);
+        changes.refresh(0, owner, target);
     }
 
     @Transactional
     public void unblock(long owner, long target) {
         blocks.remove(owner, target);
+        changes.refresh(0, owner, target);
     }
 
     public List<BlockView> list(long owner) {

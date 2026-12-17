@@ -50,7 +50,7 @@ export default function Workspace({ user, setUser }) {
             <Icon size={23} />
           </NavLink>
         ))}
-        <Settings />
+        <Settings rev={rev} refresh={refresh} />
         <Profile user={user} onSave={(updated) => {
           setUser((current) => current?.id === updated.id ? updated : current);
           refresh();

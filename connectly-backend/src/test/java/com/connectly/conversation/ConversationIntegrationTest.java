@@ -106,6 +106,14 @@ class ConversationIntegrationTest {
     }
 
     @Test
+    void eachSideSeesTheCorrectBlockDirection() throws Exception {
+        db.sql("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES (?,?)").params(alice,bob).update();
+        read(alice, "/" + chat).andExpect(jsonPath("$.blockedByMe").value(true));
+        read(bob, "").andExpect(jsonPath("$[0].blockedMe").value(true))
+                .andExpect(jsonPath("$[0].blockedByMe").value(false));
+    }
+
+    @Test
     void outsidersAndMissingConversationsHaveIdenticalErrors() throws Exception {
         mvc.perform(get(ROOT)).andExpect(status().isUnauthorized());
         assertThrows(ResourceNotFoundException.class, () -> conversations.assertMember(chat, outsider));

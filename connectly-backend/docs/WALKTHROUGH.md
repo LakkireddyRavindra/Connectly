@@ -30,10 +30,12 @@ From PowerShell in the Maven project directory, enter the password at the hidden
 $env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'Database password' -AsSecureString)).Password
 ```
 
-Optionally persist the current value for your Windows account before starting Maven. Windows stores user environment variables as plain text. Restart open IDEs and terminals to pick up persistent changes.
+Keep the database password in this process environment only. Enter it again when you open a new terminal. Spring Boot also needs a JWT signing key. For local development, PowerShell 7 can generate one for this session if none is already configured.
 
 ```powershell
-[Environment]::SetEnvironmentVariable('DB_PASSWORD', $env:DB_PASSWORD, 'User')
+if (!$env:JWT_SECRET) {
+    $env:JWT_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+}
 ```
 
 Run `.\mvnw.cmd spring-boot:run` and check for a successful database connection and application startup. Stop with Ctrl+C.

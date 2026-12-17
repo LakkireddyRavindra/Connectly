@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Search, MessageCircleDashed } from "lucide-react";
 import { api, problem } from "./api";
 export function Avatar({ person, online }) {
-  const name = person.displayName || person.username;
+  const name = person.nickname || person.displayName || person.username;
   return (
     <span className={"avatar tint" + (person.id % 5)} aria-hidden="true">
       {name.slice(0, 2).toUpperCase()}

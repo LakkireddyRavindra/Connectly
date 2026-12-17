@@ -418,6 +418,18 @@ aside h2 {
   min-width: 0;
   width: 100%;
 }
+.nickname-dialog {
+  width: min(390px, 92vw);
+  margin: auto;
+  border: none;
+  border-radius: 18px;
+  padding: 24px;
+  overflow-wrap: anywhere;
+  color: inherit;
+}
+.nickname-dialog::backdrop {
+  background: rgb(15 23 42 / 45%);
+}
 .chat header {
   display: flex;
   align-items: center;

@@ -4,6 +4,9 @@ import com.connectly.conversation.dto.ConversationView;
 import com.connectly.conversation.dto.MessagePage;
 import com.connectly.conversation.service.ConversationService;
 import jakarta.validation.constraints.Max;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Positive;
 import java.security.Principal;
@@ -27,6 +30,14 @@ public class ConversationController {
     @GetMapping("/{id}")
     public ConversationView detail(Principal caller, @PathVariable @Positive long id) {
         return conversations.detail(id, Long.parseLong(caller.getName()));
+    }
+
+    public record Nickname(@NotNull @Size(max = 50) String nickname) {}
+
+    @PutMapping("/{id}/nickname")
+    public ConversationView rename(Principal caller, @PathVariable @Positive long id,
+                                   @Valid @RequestBody Nickname body) {
+        return conversations.setNickname(id, Long.parseLong(caller.getName()), body.nickname());
     }
 
     @GetMapping("/{id}/messages")

@@ -33,7 +33,7 @@ export default function Conversations({ user, rev, online }) {
   const [filter, setFilter] = useState("");
   const { data, error } = useData("/conversations", rev);
   const visible = data?.filter(({ peer }) =>
-    (peer.displayName + " " + peer.username)
+    [peer.nickname, peer.displayName, peer.username].join(" ")
       .toLowerCase()
       .includes(filter.trim().toLowerCase()),
   );
@@ -69,7 +69,7 @@ export default function Conversations({ user, rev, online }) {
           <NavLink className="person thread" key={id} to={"/messages/" + id}>
             <Avatar person={peer} online={online?.[peer.id]} />
             <div className="grow">
-              <strong>{peer.displayName}</strong>
+              <strong>{peer.nickname || peer.displayName}</strong>
               <small className={count ? "unread" : ""}>
                 <Preview last={last} user={user} />
               </small>

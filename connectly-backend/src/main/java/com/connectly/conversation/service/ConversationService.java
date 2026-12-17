@@ -25,6 +25,15 @@ public class ConversationService {
         }
     }
 
+    @Transactional
+    public ConversationView setNickname(long conversationId, long userId, String nickname) {
+        String name = nickname.strip();
+        if (!conversations.setNickname(conversationId, userId, name.isEmpty() ? null : name)) {
+            throw new ResourceNotFoundException("Conversation unavailable");
+        }
+        return detail(conversationId, userId);
+    }
+
     public List<ConversationView> list(long userId) {
         return conversations.list(userId);
     }

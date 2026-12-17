@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -69,11 +70,39 @@ class ConversationIntegrationTest {
     }
 
     private ResultActions read(long caller, String suffix) throws Exception {
+        return mvc.perform(get(ROOT + suffix).header("Authorization", bearer(caller)));
+    }
+
+    private String bearer(long caller) {
         var now = Instant.now();
         var claims = JwtClaimsSet.builder().issuer("connectly").subject(Long.toString(caller))
                 .issuedAt(now).expiresAt(now.plusSeconds(900)).build();
         var token = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims));
-        return mvc.perform(get(ROOT + suffix).header("Authorization", "Bearer " + token.getTokenValue()));
+        return "Bearer " + token.getTokenValue();
+    }
+
+    private ResultActions rename(long caller, String name) throws Exception {
+        return mvc.perform(put(ROOT + "/" + chat + "/nickname").header("Authorization", bearer(caller))
+                .contentType("application/json").content("{\"nickname\":\"" + name + "\"}"));
+    }
+
+    @Test
+    void nicknamesArePrivateAndCanBeReset() throws Exception {
+        String original = conversations.detail(chat, alice).peer().displayName();
+        rename(alice, "  College friend  ").andExpect(status().isOk())
+                .andExpect(jsonPath("$.peer.nickname").value("College friend"));
+        read(bob, "/" + chat).andExpect(jsonPath("$.peer.nickname").isEmpty());
+        rename(bob, "Teammate").andExpect(status().isOk());
+        read(alice, "").andExpect(jsonPath("$[0].peer.nickname").value("College friend"))
+                .andExpect(jsonPath("$[0].peer.displayName").value(original));
+        rename(alice, "").andExpect(status().isOk()).andExpect(jsonPath("$.peer.nickname").isEmpty());
+        read(bob, "").andExpect(jsonPath("$[0].peer.nickname").value("Teammate"));
+    }
+
+    @Test
+    void nicknameRejectsOutsidersAndLongNames() throws Exception {
+        rename(outsider, "Unknown").andExpect(status().isNotFound());
+        rename(alice, "a".repeat(51)).andExpect(status().isBadRequest());
     }
 
     @Test

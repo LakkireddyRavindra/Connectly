@@ -1,12 +1,68 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Send, Check, CheckCheck } from "lucide-react";
+import { ArrowLeft, Send, Check, CheckCheck, Pencil } from "lucide-react";
 import { Avatar, Notice, useData, Loading, Empty } from "./ui";
 import { Upload, Attachment } from "./Media";
 import { clock } from "./Conversations";
 import { api, problem } from "./api";
 
 import { mergeMessages } from "./messages";
+
+function NicknameEditor({ peer, path, onSaved }) {
+  const dialog = useRef(null);
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  function open() {
+    setName(peer.nickname || "");
+    setError("");
+    dialog.current.showModal();
+  }
+
+  async function save(nickname) {
+    setSaving(true);
+    try {
+      const { data } = await api.put(path + "/nickname", { nickname });
+      onSaved(data.peer);
+      dialog.current?.close();
+    } catch (e) {
+      setError(problem(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <button className="icon" aria-label="Edit nickname" title="Edit nickname" onClick={open}>
+        <Pencil size={18} />
+      </button>
+      <dialog ref={dialog} className="nickname-dialog" aria-labelledby="nickname-title"
+        onCancel={(event) => saving && event.preventDefault()}>
+        <form onSubmit={(event) => { event.preventDefault(); save(name.trim()); }}>
+          <h2 id="nickname-title">Edit nickname</h2>
+          <p>Only you see this name for {peer.displayName} (@{peer.username}).</p>
+          <input className="form-control" aria-label="Nickname" autoFocus maxLength={50}
+            placeholder={peer.displayName} value={name} disabled={saving}
+            onChange={(event) => setName(event.target.value)} />
+          <Notice error={error} />
+          <div className="d-flex gap-2 mt-3 flex-wrap">
+            {peer.nickname && (
+              <button className="btn btn-light me-auto" type="button" disabled={saving}
+                onClick={() => save("")}>Reset</button>
+            )}
+            <button className="btn btn-light ms-auto" type="button" disabled={saving}
+              onClick={() => dialog.current.close()}>Cancel</button>
+            <button className="btn btn-primary" disabled={saving || !name.trim()}>
+              {saving ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}
 
 export default function Chat({ id, user, socket, refresh }) {
   const { online, connected, publish, subscribe, fail } = socket;
@@ -212,7 +268,9 @@ export default function Chat({ id, user, socket, refresh }) {
     }, 10000);
     return () => clearTimeout(timer);
   }, [sending]);
-  const peer = thread?.peer;
+  const [renamed, setRenamed] = useState(null);
+  const peer = renamed || thread?.peer;
+  const chatName = peer?.nickname || peer?.displayName;
   return (
     <div className="chat">
       <header>
@@ -223,7 +281,7 @@ export default function Chat({ id, user, socket, refresh }) {
           <>
             <Avatar person={peer} online={online[peer.id]} />
             <div className="grow">
-              <strong>{peer.displayName}</strong>
+              <strong>{chatName}</strong>
               <small>
                 {!connected
                   ? "Reconnecting…"
@@ -234,6 +292,10 @@ export default function Chat({ id, user, socket, refresh }) {
                       : "@" + peer.username}
               </small>
             </div>
+            <NicknameEditor peer={peer} path={path} onSaved={(updated) => {
+              setRenamed(updated);
+              refresh();
+            }} />
           </>
         )}
       </header>
@@ -260,7 +322,7 @@ export default function Chat({ id, user, socket, refresh }) {
         ) : (
           !rows.length && (
             <Empty title="Say hello">
-              Send your first message to {peer.displayName}.
+              Send your first message to {chatName}.
             </Empty>
           )
         )}

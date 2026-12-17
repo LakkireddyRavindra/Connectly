@@ -14,7 +14,7 @@ import org.springframework.stereotype.Repository;
 public class ConversationRepository {
     private static final String SUMMARY = """
             SELECT c.id, c.conversation_type, c.created_at, peer.id AS peer_id,
-                   peer.username, peer.display_name, peer.profile_image,
+                   peer.username, peer.display_name, peer.profile_image, mine.peer_nickname,
                    latest.id AS message_id, latest.sender_id, latest.message_type,
                    latest.preview, latest.created_at AS message_time, unread.total
             FROM conversation_participants mine
@@ -36,7 +36,7 @@ public class ConversationRepository {
 
     private static final RowMapper<ConversationView> VIEW = (rs, row) -> {
         var peer = new Peer(rs.getLong("peer_id"), rs.getString("username"),
-                rs.getString("display_name"), rs.getString("profile_image"));
+                rs.getString("display_name"), rs.getString("profile_image"), rs.getString("peer_nickname"));
         Long messageId = rs.getObject("message_id", Long.class);
         var preview = messageId == null ? null : new Preview(messageId, rs.getLong("sender_id"),
                 rs.getString("message_type"), rs.getString("preview"), rs.getTimestamp("message_time").toInstant());
@@ -48,6 +48,13 @@ public class ConversationRepository {
 
     public ConversationRepository(JdbcClient db) {
         this.db = db;
+    }
+
+    public boolean setNickname(long conversationId, long userId, String nickname) {
+        return db.sql("""
+                UPDATE conversation_participants SET peer_nickname = ?
+                WHERE conversation_id = ? AND user_id = ?
+                """).params(nickname, conversationId, userId).update() == 1;
     }
 
     public boolean isMember(long conversationId, long userId) {

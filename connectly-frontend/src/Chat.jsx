@@ -343,7 +343,7 @@ export default function Chat({ id, user, socket, refresh, rev }) {
   const [renamed, setRenamed] = useState(null);
   const peer = renamed && renamed.thread === thread ? renamed.peer : thread?.peer;
   const [showProfile, show] = useState(false);
-  const { data: profile } = useData(showProfile && peer ? "/users/" + peer.id : null, rev);
+  const { data: profile, error: bioError } = useData(showProfile && peer ? "/users/" + peer.id : null, rev);
   const blocked = thread?.blockedByMe || thread?.blockedMe;
   const chatName = peer?.nickname || peer?.displayName;
   return (
@@ -354,8 +354,10 @@ export default function Chat({ id, user, socket, refresh, rev }) {
         </Link>
         {peer && (
           <>
-            <div className="grow identity" onMouseEnter={() => show(true)} onMouseLeave={() => show(false)}>
+            <div className="identity" onMouseEnter={() => show(true)} onMouseLeave={() => show(false)}>
               <button className="identity-button" aria-expanded={showProfile}
+                aria-describedby={showProfile ? "chat-bio" : undefined}
+                onFocus={e => { if (e.target.matches(":focus-visible")) show(true); }}
                 onClick={() => show(true)} onBlur={() => show(false)}
                 onKeyDown={e => { if (e.key === "Escape") show(false); }}>
                 <Avatar person={peer} online={!blocked && online[peer.id]} />
@@ -372,12 +374,11 @@ export default function Chat({ id, user, socket, refresh, rev }) {
               </small>
                 </span>
               </button>
-              {showProfile && <div className="profile-card">
-                <strong>{peer.displayName}</strong>
-                <small>@{peer.username}</small>
-                <b>Bio</b>
-                <p>{profile?.bio || "No bio yet."}</p>
-                {peer.nickname && <span>Your nickname: {peer.nickname}</span>}
+              {showProfile && <div className="bio-popover" id="chat-bio" role="tooltip">
+                <div className="profile-card">
+                  <small>{peer.nickname && peer.displayName + " · "}@{peer.username}</small>
+                  <p>{bioError ? "Couldn’t load bio." : !profile ? "Loading bio…" : profile.bio?.trim() || "No bio yet."}</p>
+                </div>
               </div>}
             </div>
             <ChatSettings thread={thread} refresh={refresh} peer={peer} path={path} onSaved={(updated) => {

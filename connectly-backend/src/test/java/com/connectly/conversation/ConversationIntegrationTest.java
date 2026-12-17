@@ -114,6 +114,31 @@ class ConversationIntegrationTest {
     }
 
     @Test
+    void personalAndGlobalActionsRespectSenderAndOriginalDeadline() throws Exception {
+        long id = message(chat, alice, "First");
+        String path = ROOT + "/" + chat + "/messages/" + id;
+        var edit = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(path)
+                .contentType("application/json").content("{\"content\":\"Changed\"}");
+        mvc.perform(edit.header("Authorization", bearer(alice))).andExpect(status().isOk());
+        read(bob, "/" + chat + "/messages").andExpect(jsonPath("$.content[0].content").value("Changed"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(path + "?everyone=true")
+                .header("Authorization", bearer(bob))).andExpect(status().isConflict());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(path + "?everyone=true")
+                .header("Authorization", bearer(alice))).andExpect(status().isOk());
+        read(bob, "/" + chat + "/messages").andExpect(jsonPath("$.content[0].deletedAt").isNotEmpty())
+                .andExpect(jsonPath("$.content[0].content").isEmpty());
+        long old = message(chat, alice, "Old");
+        db.sql("UPDATE messages SET created_at = now() - interval '2 minutes' WHERE id=?").param(old).update();
+        String prior = ROOT + "/" + chat + "/messages/" + old;
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(prior + "?everyone=true")
+                .header("Authorization", bearer(alice))).andExpect(status().isConflict());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(prior)
+                .header("Authorization", bearer(alice))).andExpect(status().isOk());
+        read(alice, "/" + chat + "/messages").andExpect(jsonPath("$.content.length()").value(1));
+        read(bob, "/" + chat + "/messages").andExpect(jsonPath("$.content.length()").value(2));
+    }
+
+    @Test
     void outsidersAndMissingConversationsHaveIdenticalErrors() throws Exception {
         mvc.perform(get(ROOT)).andExpect(status().isUnauthorized());
         assertThrows(ResourceNotFoundException.class, () -> conversations.assertMember(chat, outsider));

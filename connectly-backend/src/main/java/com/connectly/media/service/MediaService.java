@@ -70,7 +70,7 @@ public class MediaService {
     }
 
     public Download download(long caller, long mediaId) {
-        var attachment = media.find(mediaId).orElseThrow(() -> new ResourceNotFoundException("Media unavailable"));
+        var attachment = media.find(mediaId, caller).orElseThrow(() -> new ResourceNotFoundException("Media unavailable"));
         conversations.assertMember(attachment.conversationId(), caller);
         return new Download(storage.load(attachment.key()), attachment.mime());
     }

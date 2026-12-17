@@ -755,3 +755,6 @@ dialog.nickname-dialog, .profile-card { background: var(--bs-body-bg); color: va
 }
 .profile-card b { display: block; margin-top: 12px; }
 .profile-card p { white-space: pre-wrap; }
+
+.time dialog { font-size: 1rem; white-space: normal; text-align: left; }
+.time { opacity: 1; }

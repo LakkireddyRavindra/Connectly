@@ -14,7 +14,7 @@ import org.springframework.stereotype.Repository;
 public class ConversationRepository {
     private static final String SUMMARY = """
             SELECT c.id, c.conversation_type, c.created_at, peer.id AS peer_id,
-                   peer.username, peer.display_name, peer.profile_image, mine.peer_nickname,
+                   peer.username, peer.display_name, peer.profile_image, mine.peer_nickname, mine.history_version,
                    EXISTS (SELECT 1 FROM user_blocks WHERE blocker_id = mine.user_id AND blocked_id = peer.id) AS blocked_by_me,
                    EXISTS (SELECT 1 FROM user_blocks WHERE blocker_id = peer.id AND blocked_id = mine.user_id) AS blocked_me,
                    latest.id AS message_id, latest.sender_id, latest.message_type,
@@ -24,14 +24,16 @@ public class ConversationRepository {
             JOIN users peer ON peer.id = CASE WHEN c.user_low_id = mine.user_id
                                               THEN c.user_high_id ELSE c.user_low_id END
             LEFT JOIN LATERAL (
-                SELECT m.id, m.sender_id, m.message_type, left(m.content, 120) AS preview, m.created_at
-                FROM messages m WHERE m.conversation_id = c.id
+                SELECT m.id, m.sender_id, CASE WHEN m.deleted_at IS NULL THEN m.message_type ELSE 'DELETED' END AS message_type,
+                       left(m.content, 120) AS preview, m.created_at
+                FROM visible_messages m WHERE m.conversation_id = c.id AND m.viewer_id = mine.user_id
                 ORDER BY m.id DESC LIMIT 1
             ) latest ON true
             CROSS JOIN LATERAL (
-                SELECT count(*) AS total FROM messages m
+                SELECT count(*) AS total FROM visible_messages m
                 LEFT JOIN message_receipts r ON r.message_id = m.id AND r.user_id = mine.user_id
                 WHERE m.conversation_id = c.id AND m.sender_id <> mine.user_id AND r.read_at IS NULL
+                  AND m.viewer_id = mine.user_id AND m.deleted_at IS NULL
             ) unread
             WHERE mine.user_id = ?
             """;
@@ -44,7 +46,7 @@ public class ConversationRepository {
                 rs.getString("message_type"), rs.getString("preview"), rs.getTimestamp("message_time").toInstant());
         return new ConversationView(rs.getLong("id"), rs.getString("conversation_type"),
                 rs.getTimestamp("created_at").toInstant(), peer, preview, rs.getLong("total"),
-                rs.getBoolean("blocked_by_me"), rs.getBoolean("blocked_me"));
+                rs.getBoolean("blocked_by_me"), rs.getBoolean("blocked_me"), rs.getLong("history_version"));
     };
 
     private final JdbcClient db;
@@ -79,11 +81,10 @@ public class ConversationRepository {
         String range = afterId != null ? " AND m.id > ?" : beforeId != null ? " AND m.id < ?" : "";
         String order = afterId != null ? " ORDER BY m.id ASC LIMIT ?" : " ORDER BY m.id DESC LIMIT ?";
         String sql = """
-                SELECT m.id, m.conversation_id, m.sender_id, m.message_type, m.content, m.created_at, m.updated_at,
+                SELECT m.id, m.conversation_id, m.sender_id, m.message_type, m.content, m.created_at, m.updated_at, m.edited_at, m.deleted_at,
                        (SELECT a.id FROM message_attachments a WHERE a.message_id = m.id LIMIT 1) AS media_id
-                FROM messages m
-                JOIN conversation_participants p ON p.conversation_id = m.conversation_id
-                WHERE p.user_id = ? AND m.conversation_id = ?
+                FROM visible_messages m
+                WHERE m.viewer_id = ? AND m.conversation_id = ?
                 """ + range + order;
         var query = db.sql(sql).params(userId, conversationId);
         if (afterId != null) {
@@ -95,7 +96,12 @@ public class ConversationRepository {
                 rs.getLong("conversation_id"), rs.getLong("sender_id"), rs.getString("message_type"),
                 rs.getString("content"), rs.getTimestamp("created_at").toInstant(),
                 rs.getTimestamp("updated_at").toInstant(),
-                rs.getObject("media_id", Long.class))).list();
+                rs.getObject("media_id", Long.class), instant(rs, "edited_at"), instant(rs, "deleted_at"))).list();
+    }
+
+    private static java.time.Instant instant(java.sql.ResultSet row, String column) throws java.sql.SQLException {
+        var value = row.getTimestamp(column);
+        return value == null ? null : value.toInstant();
     }
 
     public Optional<Long> peer(long conversationId, long userId) {

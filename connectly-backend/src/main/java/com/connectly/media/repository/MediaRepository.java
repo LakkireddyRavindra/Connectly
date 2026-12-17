@@ -22,11 +22,11 @@ public class MediaRepository {
                 """).params(messageId, key.toString(), name, mime, size).query(Long.class).single();
     }
 
-    public Optional<Stored> find(long id) {
+    public Optional<Stored> find(long id, long caller) {
         return db.sql("""
                 SELECT m.conversation_id, a.storage_key, a.mime_type FROM message_attachments a
-                JOIN messages m ON m.id = a.message_id WHERE a.id = ?
-                """).param(id).query((rs, row) -> new Stored(rs.getLong(1),
+                JOIN visible_messages m ON m.id = a.message_id WHERE a.id = ? AND m.viewer_id = ? AND m.deleted_at IS NULL
+                """).params(id, caller).query((rs, row) -> new Stored(rs.getLong(1),
                         UUID.fromString(rs.getString(2)), rs.getString(3))).optional();
     }
 

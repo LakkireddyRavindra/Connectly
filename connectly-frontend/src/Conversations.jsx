@@ -11,6 +11,7 @@ function stamp(time) {
     : date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 function Preview({ last, user }) {
+  if (last?.messageType === "DELETED") return "Message deleted";
   if (!last) return "Start a conversation";
   return (
     <>

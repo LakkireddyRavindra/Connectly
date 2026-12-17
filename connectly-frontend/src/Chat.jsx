@@ -6,6 +6,7 @@ import { Upload, Attachment } from "./Media";
 import { clock } from "./Conversations";
 import { api, problem } from "./api";
 
+import MessageActions from "./MessageActions";
 import { mergeMessages } from "./messages";
 
 function ChatSettings({ peer, path, onSaved, thread, refresh }) {
@@ -83,6 +84,8 @@ export default function Chat({ id, user, socket, refresh, rev }) {
   const [loaded, setLoaded] = useState(false),
     [attempt, retry] = useState(0);
   const { data: thread, error } = useData(path, rev + ":" + attempt);
+  const version = useRef(0);
+  const generation = useRef(0);
   const [rows, setRows] = useState([]),
     [more, setMore] = useState(null),
     [busy, setBusy] = useState(false);
@@ -166,6 +169,13 @@ export default function Chat({ id, user, socket, refresh, rev }) {
   useEffect(() => {
     const ctrl = new AbortController();
     async function sync() {
+      const changed = thread && thread.historyVersion !== version.current;
+      if (changed) {
+        generation.current++;
+        latest.current = null;
+        setRows([]);
+        setMore(null);
+      }
       let after = latest.current;
       if (after !== null && !connected && !attempt) return;
       warn("");
@@ -176,6 +186,7 @@ export default function Chat({ id, user, socket, refresh, rev }) {
             signal: ctrl.signal,
           });
           if (ctrl.signal.aborted) return;
+          if (changed) version.current = thread.historyVersion;
           add(data.content);
           setLoaded(true);
           if (connected)
@@ -196,7 +207,7 @@ export default function Chat({ id, user, socket, refresh, rev }) {
     }
     sync();
     return () => ctrl.abort();
-  }, [path, connected, user.id, add, publish, attempt]);
+  }, [path, connected, user.id, add, publish, attempt, thread?.historyVersion]);
   const last = rows.at(-1)?.id;
   const seen = useCallback(() => {
     if (
@@ -222,12 +233,14 @@ export default function Chat({ id, user, socket, refresh, rev }) {
   async function older() {
     setBusy(true);
     warn("");
+    const started = generation.current;
     const el = list.current,
       oldHeight = el.scrollHeight;
     try {
       const { data } = await api.get(path + "/messages", {
         params: { beforeId: more },
       });
+      if (started !== generation.current) return;
       bottom.current = false;
       add(data.content);
       setMore(data.nextBeforeId);
@@ -381,10 +394,13 @@ export default function Chat({ id, user, socket, refresh, rev }) {
                 </div>
               )}
               <div className={"bubble " + (mine ? "mine" : "")}>
-                {m.mediaId ? <Attachment item={m} /> : m.content}
+                {m.deletedAt ? <em>{mine ? "You deleted this message." : "This message was deleted."}</em>
+                  : m.mediaId ? <Attachment item={m} /> : m.content}
                 <span className="time">
+                  {m.editedAt && "Edited "}
                   {clock(m.createdAt)}
-                  {mine && m.status && (
+                  <MessageActions message={m} mine={mine} path={path} blocked={blocked} refresh={refresh} />
+                  {mine && !m.deletedAt && m.status && (
                     <span
                       title={m.status}
                       aria-label={m.status}

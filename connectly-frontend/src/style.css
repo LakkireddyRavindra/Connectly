@@ -10,7 +10,7 @@
 }
 body {
   font:
-    500 15px/1.55 "Manrope Variable",
+    500 14px/1.55 "Manrope Variable",
     sans-serif;
   color: var(--ink);
   margin: 0;
@@ -136,7 +136,7 @@ small {
   width: min(100%, 395px);
 }
 .entry h2 {
-  font-size: 36px;
+  font-size: 29px;
   margin-bottom: 10px;
 }
 .entry p {
@@ -235,7 +235,7 @@ aside {
   padding: 30px 22px 12px;
 }
 aside h2 {
-  font-size: 27px;
+  font-size: 22px;
 }
 .room {
   display: grid;
@@ -296,22 +296,20 @@ aside h2 {
   border-radius: inherit;
   object-fit: cover;
 }
-.profile-editor {
-  width: min(450px, 94vw);
+.nickname-dialog.profile-editor {
+  width: min(408px, 94vw);
   color: var(--ink);
   text-align: left;
 }
 .profile-editor fieldset > label {
   display: block;
-  margin-top: 16px;
-  font-weight: 600;
-}
-.profile-editor small {
-  color: var(--muted);
+  margin-top: 13px;
+  font-weight: 750;
+  font-size: 13px;
 }
 .profile-editor .avatar {
-  width: 68px;
-  height: 68px;
+  width: 54px;
+  height: 54px;
 }
 .profile-editor .btn:focus-within {
   outline: 2px solid var(--purple);
@@ -449,12 +447,13 @@ aside h2 {
   margin: auto;
   border: none;
   border-radius: 18px;
-  padding: 24px;
+  padding: 20px;
   overflow-wrap: anywhere;
   color: inherit;
 }
 .nickname-dialog::backdrop {
   background: rgb(15 23 42 / 45%);
+  backdrop-filter: blur(3px);
 }
 .chat header {
   display: flex;
@@ -515,7 +514,6 @@ aside h2 {
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
-  opacity: 0.8;
   margin-top: 4px;
 }
 .READ {
@@ -674,7 +672,7 @@ progress {
     padding: 32px 24px 48px;
   }
   .entry h2 {
-    font-size: 31px;
+    font-size: 26px;
   }
   .form-control,
   .finder input,
@@ -741,10 +739,16 @@ progress {
   --bs-body-color: var(--ink);
   --purple: #7663eb;
 }
-[data-bs-theme="dark"] .btn-light { --bs-btn-bg: #393851; --bs-btn-color: white; --bs-btn-border-color: var(--line); }
+[data-bs-theme="dark"] .btn-light {
+  color: #ddd9ff;
+  --bs-btn-hover-bg: #484366;
+  --bs-btn-hover-color: white;
+  --bs-btn-active-bg: #534e76;
+  --bs-btn-active-color: white;
+}
 [data-bs-theme="dark"] .entry { background: var(--canvas); }
 dialog.nickname-dialog, .profile-card { background: var(--bs-body-bg); color: var(--ink); }
-.profile-editor fieldset > label { font-weight: 800; }
+
 .identity { position: relative; }
 .identity-button { display: flex; align-items: center; gap: 12px; max-width: 100%; text-align: left; }
 .profile-card {
@@ -756,9 +760,102 @@ dialog.nickname-dialog, .profile-card { background: var(--bs-body-bg); color: va
 .profile-card b { display: block; margin-top: 12px; }
 .profile-card p { white-space: pre-wrap; }
 
-.time dialog { font-size: 1rem; white-space: normal; text-align: left; }
-.time { opacity: 1; }
+.time dialog { white-space: normal; text-align: left; }
 
 .chat-entry { display: flex; align-items: center; }
 .chat-entry .thread { min-width: 0; flex: 1; }
 .chat-entry > button { flex: none; width: 28px; color: var(--muted); }
+
+/* Shared compact dialogs */
+dialog.nickname-dialog {
+  --danger: #bd3447;
+  --accent: #5a46c8;
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 500;
+  max-height: 92dvh;
+  border: 1px solid var(--line);
+  box-shadow: 0 16px 54px #11112d30;
+  text-align: left;
+}
+[data-bs-theme="dark"] dialog.nickname-dialog { --danger: #ff96a4; --accent: #bfb4ff; }
+dialog.nickname-dialog h2 {
+  font-size: 18px;
+  line-height: 1.3;
+  letter-spacing: -.025em;
+  margin: 0;
+}
+.nickname-dialog h2 + h3 { margin-top: 16px; }
+.nickname-dialog p { font-size: 13px; margin: 6px 0 12px; }
+.nickname-dialog .btn { padding: 9px 14px; font-size: 13px; border-radius: 10px; }
+.nickname-dialog .form-control, .nickname-dialog .form-select {
+  padding: 9px 11px;
+  font-weight: 500;
+  font-size: 14px;
+  margin: 5px 0;
+  border-radius: 10px;
+  border-color: var(--bs-border-color);
+}
+.nickname-dialog textarea { resize: vertical; max-height: 30vh; }
+.panel-heading, .panel-actions, .photo-strip, .action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.panel-heading { justify-content: space-between; margin-bottom: 14px; }
+.panel-close, .message-more {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  padding: 0;
+}
+.panel-close { width: 31px; height: 31px; background: var(--canvas, #f4f4f9); color: var(--muted); }
+.panel-close:hover { color: var(--accent); background: var(--soft); }
+.panel-actions { margin-top: 17px; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.photo-strip {
+  padding: 12px;
+  background: var(--soft);
+  border-radius: 14px;
+  flex-wrap: wrap;
+}
+.photo-strip .btn { color: var(--accent); background: var(--bs-body-bg); border: none; }
+.remove-photo { font-size: 12px; font-weight: 700; color: var(--danger); }
+.profile-editor small, .field-hint { color: var(--muted); font-size: 12px; font-weight: 500; }
+.profile-editor label .field-hint { margin-left: 6px; }
+.message-more { width: 26px; height: 24px; }
+.message-more:hover { background: #8885aa36; }
+.message-dialog { width: min(354px, 92vw); }
+.message-preview {
+  background: var(--soft);
+  border-left: 3px solid var(--purple);
+  border-radius: 3px 9px 9px 3px;
+  padding: 10px 12px;
+  font-size: 13px;
+  margin-bottom: 10px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.action-row {
+  width: 100%;
+  padding: 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 650;
+  text-align: left;
+}
+.action-row svg { width: 17px; height: 17px; stroke-width: 1.8; }
+.action-row:hover, .action-row:focus-visible { background: var(--soft); color: var(--accent); }
+.action-row.destructive { color: var(--danger); }
+.action-row.destructive:hover { background: #ec425110; }
+.action-divider, .visibility-options { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 5px; }
+.nickname-dialog .delete-detail { margin: 12px 0 0; line-height: 1.6; }
+@media (max-width: 520px) {
+  dialog.nickname-dialog { padding: 16px; }
+  .nickname-dialog .form-control, .nickname-dialog .form-select { font-size: 16px; }
+  .action-row { min-height: 44px; }
+  .message-more { width: 34px; height: 30px; }
+  .photo-strip { gap: 6px; padding: 9px; }
+  .profile-editor .avatar { width: 44px; height: 44px; }
+}

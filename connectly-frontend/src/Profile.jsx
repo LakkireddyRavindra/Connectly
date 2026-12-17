@@ -1,3 +1,4 @@
+import { Camera, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, problem } from "./api";
 import { Avatar, Notice } from "./ui";
@@ -75,32 +76,34 @@ export default function Profile({ user, onSave }) {
       <dialog ref={dialog} className="nickname-dialog profile-editor" aria-labelledby="profile-heading"
         onCancel={(event) => busy && event.preventDefault()}>
         <form onSubmit={submit}>
-          <h2 id="profile-heading">Edit profile</h2>
+          <div className="panel-heading">
+            <h2 id="profile-heading">Edit profile</h2>
+            <button className="panel-close" type="button" disabled={busy} aria-label="Close"
+              onClick={() => dialog.current.close()}><X size={17} /></button>
+          </div>
           <fieldset disabled={busy}>
-            <div className="d-flex align-items-center gap-3">
+            <div className="photo-strip">
               <Avatar person={{ ...user, profileImage: image }} />
               <label className="btn btn-light">
-                Choose photo
+                <Camera size={16} /> {image ? "Change photo" : "Choose photo"}
                 <input className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" onChange={choose} />
               </label>
-              {image && <button type="button" className="btn btn-link" onClick={() => setImage(null)}>Remove</button>}
+              {image && <button type="button" className="remove-photo" onClick={() => setImage(null)}>Remove</button>}
             </div>
-            <small>People can see your photo in search and chats.</small>
-            <label>Username
+            <label>Username <span className="field-hint">for sign-in and search</span>
               <input className="form-control" name="username" defaultValue={user.username}
                 required pattern="[a-z0-9_]{3,30}" maxLength={30} />
             </label>
-            <small>Use 3–30 lowercase letters, numbers or underscores. Sign in with this username.</small>
-            <label>Display name
+            <small>3–30 lowercase letters, numbers or underscores.</small>
+            <label>Display name <span className="field-hint">shown in chats</span>
               <input className="form-control" placeholder="e.g. Ravi Reddy" name="displayName" defaultValue={user.displayName} required maxLength={100} />
             </label>
-            <small>The name others see in conversations and search.</small>
-            <label>Bio
-              <textarea className="form-control" name="bio" placeholder="e.g. Java developer who loves hiking" value={bio} onChange={e => setBio(e.target.value)} maxLength={500} rows={3} />
+            <label>Bio <span className="field-hint float-end">{bio.length}/500</span>
+              <textarea className="form-control" name="bio" placeholder="e.g. Java developer who loves hiking" value={bio} onChange={e => setBio(e.target.value)} maxLength={500} rows={2} />
             </label>
-            <small>Tell people about yourself. Visible on your profile. {bio.length}/500</small>
+            <small>Visible to others on your profile.</small>
             <Notice error={error} />
-            <div className="d-flex justify-content-end gap-2 mt-3">
+            <div className="panel-actions">
               <button type="button" className="btn btn-light" onClick={() => dialog.current.close()}>Cancel</button>
               <button className="btn btn-primary">{busy ? "Working…" : "Save changes"}</button>
             </div>

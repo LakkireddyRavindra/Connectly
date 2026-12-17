@@ -1,13 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useMatch } from "react-router-dom";
-import { EllipsisVertical } from "lucide-react";
+import { EllipsisVertical, UserMinus, Eraser, Trash2 } from "lucide-react";
 import { api, problem } from "./api";
 import { Notice } from "./ui";
 
 const options = [
-  ["HIDE", "Remove from Chats", "Keeps your history. Find them in search or send or receive a message to bring them back."],
-  ["CLEAR", "Clear chat", "Permanently clears your history and keeps this chat in the list."],
-  ["DELETE", "Delete chat", "Permanently clears your history and removes this chat from the list."],
+  ["HIDE", "Remove from Chats", "Keep your history. The next message brings this chat back.", UserMinus],
+  ["CLEAR", "Clear chat", "Erase your history and keep this chat in the list.", Eraser],
+  ["DELETE", "Delete chat", "Erase your history and remove this chat from the list.", Trash2],
 ];
 
 export function VisibilityOptions({ id, refresh, close }) {
@@ -15,11 +15,16 @@ export function VisibilityOptions({ id, refresh, close }) {
   const current = Number(useMatch("/messages/:id")?.params.id);
   const [error, fail] = useState("");
   const [busy, setBusy] = useState(false);
-  async function apply(action, label, detail) {
-    if (!confirm(label + "? " + detail + " The other person keeps their history.")) return;
+  const confirmDialog = useRef(null);
+  const [choice, choose] = useState(null);
+  useEffect(() => {
+    if (choice) confirmDialog.current.showModal();
+  }, [choice]);
+  async function apply(action) {
     setBusy(true);
     try {
       await api.post("/conversations/" + id + "/visibility", null, { params: { action } });
+      confirmDialog.current.close();
       close();
       if (current === id && action !== "CLEAR") navigate("/", { replace: true });
       refresh();
@@ -29,12 +34,28 @@ export function VisibilityOptions({ id, refresh, close }) {
       setBusy(false);
     }
   }
-  return <div className="d-grid gap-2 mt-3">
-    {options.map(([action, label, detail]) =>
-      <button key={action} disabled={busy} title={detail}
-        className={action === "DELETE" ? "btn btn-outline-danger" : "btn btn-light"}
-        onClick={() => apply(action, label, detail)}>{label}</button>)}
-    <Notice error={error} />
+  return <div className="visibility-options">
+    {options.map(option => {
+      const [action, label, detail, Icon] = option;
+      return <button key={action} disabled={busy} title={detail}
+        className={"action-row" + (action === "DELETE" ? " destructive" : "")}
+        onClick={() => { fail(""); choose(option); }}>
+        <Icon />{label}
+      </button>;
+    })}
+    <dialog ref={confirmDialog} className="nickname-dialog" aria-label="Confirm chat action" onClose={() => choose(null)}
+      onCancel={e => busy && e.preventDefault()}>
+      {choice && <>
+        <h2>{choice[1]}?</h2>
+        <p className="delete-detail">{choice[2]} The other person keeps their history.</p>
+        <Notice error={error} />
+        <div className="panel-actions">
+          <button disabled={busy} className="btn btn-light" onClick={() => confirmDialog.current.close()}>Cancel</button>
+          <button disabled={busy} className={choice[0] === "HIDE" ? "btn btn-primary" : "btn btn-danger"}
+            onClick={() => apply(choice[0])}>{choice[1]}</button>
+        </div>
+      </>}
+    </dialog>
   </div>;
 }
 
@@ -46,7 +67,7 @@ export default function ChatVisibility({ id, peer, refresh }) {
       onClick={() => modal.current.showModal()}><EllipsisVertical size={18} /></button>
     <dialog ref={modal} className="nickname-dialog" aria-label="Chat options">
       <h2>{peer.nickname || peer.displayName}</h2>
-      <small>@{peer.username} · Only affects your side</small>
+      <small>@{peer.username} Â· Only affects your side</small>
       <VisibilityOptions id={id} refresh={refresh} close={close} />
       <button className="btn btn-light mt-3" onClick={close}>Cancel</button>
     </dialog>

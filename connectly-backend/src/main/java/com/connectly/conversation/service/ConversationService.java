@@ -40,6 +40,18 @@ public class ConversationService {
         return detail(conversationId, userId);
     }
 
+    @Transactional
+    public void disappearing(long chat, long user, boolean enabled) {
+        long peer = peerForMember(chat, user);
+        users.lockPair(user, peer);
+        var current = detail(chat, user);
+        if (current.blockedByMe() || current.blockedMe()) {
+            throw new RequestFailure(HttpStatus.FORBIDDEN, "Messaging unavailable.");
+        }
+        conversations.disappearing(chat, enabled);
+        changes.refresh(chat, user, peer);
+    }
+
     public enum Visibility { CLEAR, HIDE, DELETE }
 
     public List<ConversationRepository.Connection> connections(long user) {

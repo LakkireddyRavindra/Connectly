@@ -159,6 +159,28 @@ class ConversationIntegrationTest {
         read(alice, "").andExpect(jsonPath("$[0].lastMessage").isEmpty());
     }
 
+    @Autowired
+    private com.connectly.message.service.ExpiredMessages cleanup;
+
+    @Test
+    void expiryIsProspectiveAndHiddenBeforeCleanup() throws Exception {
+        message(chat, alice, "Permanent");
+        conversations.disappearing(chat, bob, true);
+        long limited = message(chat, alice, "Temporary");
+        read(alice, "/" + chat).andExpect(jsonPath("$.disappearingSeconds").value(86400));
+        conversations.disappearing(chat, alice, false);
+        message(chat, bob, "Also permanent");
+        assertEquals(1, db.sql("""
+                SELECT count(*) FROM messages WHERE conversation_id = ?
+                AND expires_at = created_at + interval '24 hours'
+                """).param(chat).query(Integer.class).single());
+        db.sql("UPDATE messages SET expires_at = now() - interval '1 second' WHERE id=?").param(limited).update();
+        read(bob, "/" + chat + "/messages").andExpect(jsonPath("$.content.length()").value(2));
+        cleanup.clean();
+        assertTrue(db.sql("SELECT content IS NULL FROM messages WHERE id=?").param(limited).query(Boolean.class).single());
+        assertThrows(ResourceNotFoundException.class, () -> conversations.disappearing(chat, outsider, true));
+    }
+
     @Test
     void outsidersAndMissingConversationsHaveIdenticalErrors() throws Exception {
         mvc.perform(get(ROOT)).andExpect(status().isUnauthorized());

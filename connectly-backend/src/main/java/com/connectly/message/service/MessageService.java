@@ -20,7 +20,7 @@ public class MessageService {
     public record ReceiptChanged(long sender, Receipt receipt) {}
     public record TypingChanged(long peer, TypingIndicator indicator) {}
 
-    public record MediaMessage(long id, long recipient) {}
+    public record MediaMessage(long id, long recipient, java.time.Instant createdAt, java.time.Instant expiresAt) {}
 
     public record Saved(Text message, long recipient, boolean firstSend) {}
 
@@ -68,10 +68,10 @@ public class MessageService {
     @Transactional
     public MediaMessage createMedia(long sender, long conversationId, boolean video) {
         long peer = authorizeSend(sender, conversationId);
-        long id = messages.insertMedia(conversationId, sender, video ? "VIDEO" : "IMAGE",
+        var media = messages.insertMedia(conversationId, sender, video ? "VIDEO" : "IMAGE",
                 java.util.UUID.randomUUID().toString());
-        messages.addReceipt(id, peer);
-        return new MediaMessage(id, peer);
+        messages.addReceipt(media.id(), peer);
+        return new MediaMessage(media.id(), peer, media.createdAt(), media.expiresAt());
     }
 
     @Transactional

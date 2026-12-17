@@ -21,9 +21,9 @@ public final class ChatDtos {
     public record TypingIndicator(long conversationId, long userId, boolean typing, int expiresInMs) {}
 
     public record Text(long id, long conversationId, long senderId, String clientMessageId,
-                       String content, Instant createdAt) {}
+                       String content, Instant createdAt, Instant expiresAt) {}
 
-    public record Ack(long conversationId, String clientMessageId, long messageId, String status) {}
+    public record Ack(long conversationId, String clientMessageId, long messageId, String status, Instant createdAt, Instant expiresAt) {}
 
     public record Failure(int status, String message) {}
 }

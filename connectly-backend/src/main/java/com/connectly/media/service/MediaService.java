@@ -63,7 +63,8 @@ public class MediaService {
             UUID key = UUID.randomUUID();
             storage.store(key, input, file.getSize());
             long id = media.attach(message.id(), key, name, format.mime, file.getSize());
-            var view = new MediaView(id, message.id(), conversationId, format.mime, file.getSize());
+            var view = new MediaView(id, message.id(), conversationId, format.mime, file.getSize(),
+                    message.createdAt(), message.expiresAt());
             events.publishEvent(new Posted(message.recipient(), sender, view));
             return view;
         }

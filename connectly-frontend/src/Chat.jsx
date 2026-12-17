@@ -62,6 +62,23 @@ function ChatSettings({ peer, path, onSaved, thread, refresh }) {
             </button>
           </div>
         </form>
+        <hr />
+        <label className="form-check form-switch">
+          <input className="form-check-input" type="checkbox" role="switch"
+            checked={thread.disappearingSeconds === 86400}
+            disabled={saving || thread.blockedByMe || thread.blockedMe}
+            onChange={async e => {
+              const enabled = e.target.checked;
+              setSaving(true);
+              try {
+                await api.put(path + "/disappearing", null, { params: { enabled } });
+                refresh();
+              } catch (e) { setError(problem(e)); }
+              finally { setSaving(false); }
+            }} />
+          Disappearing messages
+        </label>
+        <p className="text-body-secondary">New messages disappear for both of you after 24 hours. Turning this off keeps existing expiry times.</p>
         <VisibilityOptions id={thread.id} refresh={refresh} close={() => dialog.current?.close()} />
         <hr />
         <button className="btn btn-outline-danger w-100" disabled={saving} onClick={async () => {
@@ -86,6 +103,7 @@ export default function Chat({ id, user, socket, refresh, rev }) {
   const [loaded, setLoaded] = useState(false),
     [attempt, retry] = useState(0);
   const { data: thread, error } = useData(path, rev + ":" + attempt);
+  const lastSetting = useRef(null);
   const version = useRef(0);
   const generation = useRef(0);
   const [rows, setRows] = useState([]),
@@ -129,7 +147,8 @@ export default function Chat({ id, user, socket, refresh, rev }) {
             ...pending.current,
             id: item.messageId,
             senderId: user.id,
-            createdAt: new Date().toISOString(),
+            createdAt: item.createdAt,
+            expiresAt: item.expiresAt,
             status: "SENT",
             messageType: "TEXT",
           },
@@ -210,6 +229,23 @@ export default function Chat({ id, user, socket, refresh, rev }) {
     sync();
     return () => ctrl.abort();
   }, [path, connected, user.id, add, publish, attempt, thread?.historyVersion]);
+  const nextExpiry = rows.reduce((time, row) =>
+    row.expiresAt ? Math.min(time, Date.parse(row.expiresAt)) : time, Infinity);
+  useEffect(() => {
+    if (!Number.isFinite(nextExpiry)) return;
+    function expire() {
+      const now = Date.now();
+      if (now < nextExpiry) return;
+      setRows(old => old.filter(row => !row.expiresAt || Date.parse(row.expiresAt) > now));
+      refresh();
+    }
+    const timer = setTimeout(expire, Math.max(0, nextExpiry - Date.now()) + 5);
+    document.addEventListener("visibilitychange", expire);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", expire);
+    };
+  }, [nextExpiry, refresh]);
   const last = rows.at(-1)?.id;
   const seen = useCallback(() => {
     if (
@@ -296,6 +332,14 @@ export default function Chat({ id, user, socket, refresh, rev }) {
     }, 10000);
     return () => clearTimeout(timer);
   }, [sending]);
+  const [settingNotice, notify] = useState("");
+  useEffect(() => {
+    const seconds = thread?.disappearingSeconds;
+    if (seconds == null) return;
+    if (lastSetting.current !== null && lastSetting.current !== seconds)
+      notify(seconds ? "New messages disappear after 24 hours." : "Disappearing messages turned off.");
+    lastSetting.current = seconds;
+  }, [thread?.disappearingSeconds]);
   const [renamed, setRenamed] = useState(null);
   const peer = renamed && renamed.thread === thread ? renamed.peer : thread?.peer;
   const [showProfile, show] = useState(false);
@@ -316,7 +360,7 @@ export default function Chat({ id, user, socket, refresh, rev }) {
                 onKeyDown={e => { if (e.key === "Escape") show(false); }}>
                 <Avatar person={peer} online={!blocked && online[peer.id]} />
                 <span className="grow">
-              <strong>{chatName}</strong>
+              <strong>{chatName}{thread.disappearingSeconds ? " · 24h" : ""}</strong>
               <small>
                 {blocked ? "@" + peer.username : !connected
                   ? "Reconnecting…"
@@ -353,6 +397,7 @@ export default function Chat({ id, user, socket, refresh, rev }) {
           seen();
         }}
       >
+        {settingNotice && <div className="day" role="status">{settingNotice}</div>}
         <Notice error={error || problemText} />
         {error || problemText ? (
           <button
@@ -399,6 +444,7 @@ export default function Chat({ id, user, socket, refresh, rev }) {
                 {m.deletedAt ? <em>{mine ? "You deleted this message." : "This message was deleted."}</em>
                   : m.mediaId ? <Attachment item={m} /> : m.content}
                 <span className="time">
+                  {m.expiresAt && <span title={"Disappears " + new Date(m.expiresAt).toLocaleString()}>24h</span>}
                   {m.editedAt && "Edited "}
                   {clock(m.createdAt)}
                   <MessageActions message={m} mine={mine} path={path} blocked={blocked} refresh={refresh} />

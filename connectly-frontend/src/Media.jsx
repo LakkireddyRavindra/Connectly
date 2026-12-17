@@ -90,7 +90,8 @@ export function Upload({ id, onSent, onError }) {
         id: data.messageId,
         mediaId: data.id,
         messageType: data.contentType.startsWith("image/") ? "IMAGE" : "VIDEO",
-        createdAt: new Date().toISOString(),
+        createdAt: data.createdAt,
+        expiresAt: data.expiresAt,
         status: "SENT",
       });
     } catch (e) {

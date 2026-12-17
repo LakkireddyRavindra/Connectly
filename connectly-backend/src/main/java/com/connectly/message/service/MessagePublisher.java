@@ -31,6 +31,6 @@ public class MessagePublisher {
             broker.convertAndSendToUser(Long.toString(event.recipient()), "/queue/messages", message);
         }
         broker.convertAndSendToUser(Long.toString(message.senderId()), "/queue/acks",
-                new Ack(message.conversationId(), message.clientMessageId(), message.id(), "SENT"));
+                new Ack(message.conversationId(), message.clientMessageId(), message.id(), "SENT", message.createdAt(), message.expiresAt()));
     }
 }

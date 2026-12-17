@@ -11,7 +11,8 @@ import org.springframework.stereotype.Repository;
 public class MessageRepository {
     private static final RowMapper<Text> TEXT = (rs, row) -> new Text(rs.getLong("id"),
             rs.getLong("conversation_id"), rs.getLong("sender_id"), rs.getString("client_message_id"),
-            rs.getString("content"), rs.getTimestamp("created_at").toInstant());
+            rs.getString("content"), rs.getTimestamp("created_at").toInstant(),
+            rs.getTimestamp("expires_at") == null ? null : rs.getTimestamp("expires_at").toInstant());
     private final JdbcClient db;
 
     public MessageRepository(JdbcClient db) {
@@ -33,11 +34,13 @@ public class MessageRepository {
                 """).params(input.conversationId(), sender, input.clientMessageId()).query(TEXT).single();
     }
 
-    public long insertMedia(long conversationId, long sender, String type, String clientId) {
+    public record MediaTime(long id, java.time.Instant createdAt, java.time.Instant expiresAt) {}
+
+    public MediaTime insertMedia(long conversationId, long sender, String type, String clientId) {
         return db.sql("""
                 INSERT INTO messages(conversation_id, sender_id, client_message_id, message_type)
-                VALUES (?, ?, ?, ?) RETURNING id
-                """).params(conversationId, sender, clientId, type).query(Long.class).single();
+                VALUES (?, ?, ?, ?) RETURNING id, created_at, expires_at
+                """).params(conversationId, sender, clientId, type).query(MediaTime.class).single();
     }
 
     public void addReceipt(long message, long recipient) {

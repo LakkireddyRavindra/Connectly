@@ -32,6 +32,11 @@ public class ConversationController {
         return conversations.connections(Long.parseLong(caller.getName()));
     }
 
+    @PutMapping("/{id}/disappearing")
+    public void disappearing(Principal caller, @PathVariable long id, @RequestParam boolean enabled) {
+        conversations.disappearing(id, Long.parseLong(caller.getName()), enabled);
+    }
+
     @PostMapping("/{id}/visibility")
     public void visibility(Principal caller, @PathVariable long id, @RequestParam ConversationService.Visibility action) {
         conversations.visibility(id, Long.parseLong(caller.getName()), action);

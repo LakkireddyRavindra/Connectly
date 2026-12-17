@@ -67,12 +67,12 @@ export default function Conversations({ user, rev, online, refresh }) {
         )
       )}
       {visible?.map(
-        ({ id, peer, blockedMe, blockedByMe, lastMessage: last, unreadCount: count, createdAt }) => (
+        ({ id, peer, disappearingSeconds, blockedMe, blockedByMe, lastMessage: last, unreadCount: count, createdAt }) => (
           <div key={id} className="chat-entry">
           <NavLink className="person thread" to={"/messages/" + id}>
             <Avatar person={peer} online={!blockedMe && !blockedByMe && online?.[peer.id]} />
             <div className="grow">
-              <strong>{peer.nickname || peer.displayName}</strong>
+              <strong>{peer.nickname || peer.displayName}{disappearingSeconds ? " · 24h" : ""}</strong>
               <small className={count ? "unread" : ""}>
                 <Preview last={last} user={user} />
               </small>

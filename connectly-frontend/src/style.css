@@ -209,7 +209,7 @@ nav .brand {
   color: #bcaeff;
 }
 nav a,
-nav button {
+nav > button {
   color: #b6b4cd;
   width: 48px;
   height: 48px;
@@ -218,7 +218,7 @@ nav button {
   place-items: center;
 }
 nav a:hover,
-nav button:hover {
+nav > button:hover {
   background: #373451;
   color: white;
 }
@@ -289,6 +289,32 @@ aside h2 {
 .tint4 {
   background: #d9eaff;
   color: #295a9d;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+.profile-editor {
+  width: min(450px, 94vw);
+  color: #25243b;
+  text-align: left;
+}
+.profile-editor fieldset > label {
+  display: block;
+  margin-top: 16px;
+  font-weight: 600;
+}
+.profile-editor small {
+  color: var(--muted);
+}
+.profile-editor .avatar {
+  width: 68px;
+  height: 68px;
+}
+.profile-editor .btn:focus-within {
+  outline: 2px solid var(--purple);
 }
 .avatar i {
   position: absolute;
@@ -666,8 +692,10 @@ progress {
     padding: 9px 5px calc(9px + env(safe-area-inset-bottom));
     gap: 0;
   }
+  .self {
+    margin-top: 0;
+  }
   nav .brand,
-  .self,
   .room {
     display: none;
   }

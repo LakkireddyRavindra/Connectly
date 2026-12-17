@@ -53,7 +53,7 @@ export function People({ rev, refresh }) {
           page +
           "&size=12"
       : null,
-    0,
+    rev,
     250,
   );
   const { data: sent, error: sentError } = useData("/chat-requests/sent", rev);
@@ -138,11 +138,11 @@ export function People({ rev, refresh }) {
     </>
   );
 }
-function Request({ item, inbox, refresh }) {
+function Request({ item, inbox, refresh, rev }) {
   const [busy, setBusy] = useState(false),
     [error, fail] = useState("");
   const id = inbox ? item.senderId : item.receiverId;
-  const { data: person } = useData("/users/" + id);
+  const { data: person } = useData("/users/" + id, rev);
   const navigate = useNavigate();
   async function act(action) {
     setBusy(true);
@@ -212,6 +212,7 @@ export function Requests({ rev, refresh }) {
           key={item.id}
           item={item}
           inbox={tab === "received"}
+          rev={rev}
           refresh={refresh}
         />
       ))}

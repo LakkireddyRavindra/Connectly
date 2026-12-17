@@ -64,12 +64,12 @@ function NicknameEditor({ peer, path, onSaved }) {
   );
 }
 
-export default function Chat({ id, user, socket, refresh }) {
+export default function Chat({ id, user, socket, refresh, rev }) {
   const { online, connected, publish, subscribe, fail } = socket;
   const path = "/conversations/" + id;
   const [loaded, setLoaded] = useState(false),
     [attempt, retry] = useState(0);
-  const { data: thread, error } = useData(path, attempt);
+  const { data: thread, error } = useData(path, rev + ":" + attempt);
   const [rows, setRows] = useState([]),
     [more, setMore] = useState(null),
     [busy, setBusy] = useState(false);
@@ -269,7 +269,7 @@ export default function Chat({ id, user, socket, refresh }) {
     return () => clearTimeout(timer);
   }, [sending]);
   const [renamed, setRenamed] = useState(null);
-  const peer = renamed || thread?.peer;
+  const peer = renamed && renamed.thread === thread ? renamed.peer : thread?.peer;
   const chatName = peer?.nickname || peer?.displayName;
   return (
     <div className="chat">
@@ -293,7 +293,7 @@ export default function Chat({ id, user, socket, refresh }) {
               </small>
             </div>
             <NicknameEditor peer={peer} path={path} onSaved={(updated) => {
-              setRenamed(updated);
+              setRenamed({ thread, peer: updated });
               refresh();
             }} />
           </>

@@ -7,10 +7,10 @@ import { Routes, Route, NavLink, Link } from "react-router-dom";
 import { MessagesSquare, UsersRound, Inbox, LogOut } from "lucide-react";
 import { Brand, Art } from "./Brand";
 import { People, Requests } from "./People";
-import { Avatar } from "./ui";
+import Profile from "./Profile";
 import { logout } from "./api";
 
-export default function Workspace({ user }) {
+export default function Workspace({ user, setUser }) {
   const [rev, refresh] = useReducer((n) => n + 1, 0);
   const id = Number(useMatch("/messages/:id")?.params.id);
   const socket = useChatSocket(refresh, id);
@@ -49,9 +49,10 @@ export default function Workspace({ user }) {
             <Icon size={23} />
           </NavLink>
         ))}
-        <div className="self" title={"@" + user.username}>
-          <Avatar person={user} />
-        </div>
+        <Profile user={user} onSave={(updated) => {
+          setUser((current) => current?.id === updated.id ? updated : current);
+          refresh();
+        }} />
         <button
           aria-label="Sign out"
           title="Sign out"
@@ -96,6 +97,7 @@ export default function Workspace({ user }) {
         {id ? (
           <Chat
             key={id}
+            rev={rev}
             id={id}
             user={user}
             socket={socket}

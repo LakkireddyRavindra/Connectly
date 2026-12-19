@@ -54,11 +54,14 @@ def clients():
     return (oci.resource_manager.ResourceManagerClient(config, signer=signer),
             oci.core.ComputeClient(config, signer=signer))
 
-def attempt(rm, compute, stack_id, expected):
+def attempt(rm, compute, stack_id, expected, tenancy=None):
     import oci
     from oci.resource_manager import models
     stack = rm.get_stack(stack_id).data
-    require(stack.display_name == "connectly-server-stack" and not stack.variables,
+    allowed = {"region": REGION, "tenancy_ocid": tenancy, "compartment_ocid": stack.compartment_id}
+    require(stack.display_name == "connectly-server-stack"
+            and all(key in allowed and value and value == allowed[key]
+                    for key, value in (stack.variables or {}).items()),
             "Unexpected stack or variable overrides.")
     remote = rm.get_stack_tf_config(stack_id).data.content
     require(configuration(remote) == expected, "Stack configuration changed.")
@@ -115,10 +118,15 @@ def run():
     with (Path(sys.prefix).parent / "retry.lock").open("a+b") as lock:
         msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         print("Sign in to Oracle. Keep this window open. Ctrl+C stops future retries.")
-        cli("authenticate", "--region", REGION, "--profile-name", PROFILE)
+        if sys.argv[1:] == ["--resume"]:
+            cli("refresh", "--profile", PROFILE)
+        else:
+            cli("authenticate", "--region", REGION, "--profile-name", PROFILE)
+        import oci
+        tenancy = oci.config.from_file(profile_name=PROFILE)["tenancy"]
         refreshed = time.monotonic()
         while True:
-            message, delay = attempt(*clients(), originals[0].stem, expected)
+            message, delay = attempt(*clients(), originals[0].stem, expected, tenancy)
             print(datetime.now().isoformat(timespec="seconds"), message, flush=True)
             time.sleep(delay)
             if time.monotonic() - refreshed >= INTERVAL:

@@ -56,6 +56,14 @@ class RetryTests(unittest.TestCase):
             self.run_once()
         self.rm.create_job.assert_not_called()
 
+    def test_stack_variables(self):
+        values = self.rm.get_stack.return_value.data.variables
+        values.update(region=retry.REGION, compartment_ocid="root")
+        self.assertIn("ACCEPTED", self.run_once()[0])
+        for key in ("region", "compartment_ocid", "tenancy_ocid", "unexpected"):
+            with patch.dict(values, {key: "wrong"}), self.assertRaises(SystemExit):
+                self.run_once()
+
     def test_wait(self):
         self.job.time_created = retry.datetime.now(retry.timezone.utc)
         self.assertIn("Waiting", self.run_once()[0])

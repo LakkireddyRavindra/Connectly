@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: connectly
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: phase-render-supabase
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SUPABASE_PROJECT_REF
+        sync: false
+      - key: SUPABASE_DB_HOST
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false

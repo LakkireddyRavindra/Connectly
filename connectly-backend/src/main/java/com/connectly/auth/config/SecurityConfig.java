@@ -87,7 +87,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login",
                                 "/api/auth/refresh", "/api/auth/logout").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/api/health", "/ws").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/api/health", "/ws",
+                                "/login", "/register", "/search", "/requests", "/messages/{id:[0-9]+}").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e.authenticationEntryPoint(unauthorized))
                 .oauth2ResourceServer(r -> r.jwt(Customizer.withDefaults()).authenticationEntryPoint(unauthorized))

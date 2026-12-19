@@ -9,9 +9,11 @@ import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Component
+@Profile("!render")
 public class LocalFileStorage implements FileStorage {
     private static final String PREFIX = "connectly-";
     private final Path root;

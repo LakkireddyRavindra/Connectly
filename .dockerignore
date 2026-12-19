@@ -1,0 +1,11 @@
+**
+!connectly-backend/
+!connectly-backend/pom.xml
+!connectly-backend/mvnw
+!connectly-backend/.mvn/**
+!connectly-backend/src/main/**
+!connectly-frontend/
+!connectly-frontend/package*.json
+!connectly-frontend/index.html
+!connectly-frontend/vite.config.js
+!connectly-frontend/src/**

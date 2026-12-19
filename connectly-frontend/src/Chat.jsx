@@ -1,19 +1,111 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Send, Check, CheckCheck } from "lucide-react";
+import { ArrowLeft, Send, Check, CheckCheck, EllipsisVertical } from "lucide-react";
 import { Avatar, Notice, useData, Loading, Empty } from "./ui";
 import { Upload, Attachment } from "./Media";
 import { clock } from "./Conversations";
 import { api, problem } from "./api";
 
+import { VisibilityOptions } from "./ChatVisibility";
+import MessageActions from "./MessageActions";
 import { mergeMessages } from "./messages";
 
-export default function Chat({ id, user, socket, refresh }) {
+function ChatSettings({ peer, path, onSaved, thread, refresh }) {
+  const dialog = useRef(null);
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  function open() {
+    setName(peer.nickname || "");
+    setError("");
+    dialog.current.showModal();
+  }
+
+  async function save(nickname) {
+    setSaving(true);
+    try {
+      const { data } = await api.put(path + "/nickname", { nickname });
+      onSaved(data.peer);
+      dialog.current?.close();
+    } catch (e) {
+      setError(problem(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <button className="icon" aria-label="Chat settings" title="Chat settings" onClick={open}>
+        <EllipsisVertical />
+      </button>
+      <dialog ref={dialog} className="nickname-dialog" aria-labelledby="nickname-title"
+        onCancel={(event) => saving && event.preventDefault()}>
+        <form onSubmit={(event) => { event.preventDefault(); save(name.trim()); }}>
+          <h2 id="nickname-title">Chat settings</h2>
+          <h3 className="fs-6">Edit nickname</h3>
+          <p>Only you see this name for {peer.displayName} (@{peer.username}).</p>
+          <input className="form-control" aria-label="Nickname" autoFocus maxLength={50}
+            placeholder={peer.displayName} value={name} disabled={saving}
+            onChange={(event) => setName(event.target.value)} />
+          <Notice error={error} />
+          <div className="d-flex gap-2 mt-3 flex-wrap">
+            {peer.nickname && (
+              <button className="btn btn-light me-auto" type="button" disabled={saving}
+                onClick={() => save("")}>Reset</button>
+            )}
+            <button className="btn btn-light ms-auto" type="button" disabled={saving}
+              onClick={() => dialog.current.close()}>Cancel</button>
+            <button className="btn btn-primary" disabled={saving || !name.trim()}>
+              {saving ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </form>
+        <hr />
+        <label className="form-check form-switch">
+          <input className="form-check-input" type="checkbox" role="switch"
+            checked={thread.disappearingSeconds === 86400}
+            disabled={saving || thread.blockedByMe || thread.blockedMe}
+            onChange={async e => {
+              const enabled = e.target.checked;
+              setSaving(true);
+              try {
+                await api.put(path + "/disappearing", null, { params: { enabled } });
+                refresh();
+              } catch (e) { setError(problem(e)); }
+              finally { setSaving(false); }
+            }} />
+          Disappearing messages
+        </label>
+        <p className="text-body-secondary">New messages disappear for both of you after 24 hours. Turning this off keeps existing expiry times.</p>
+        <VisibilityOptions id={thread.id} refresh={refresh} close={() => dialog.current?.close()} />
+        <hr />
+        <button className="btn btn-outline-danger w-100" disabled={saving} onClick={async () => {
+          const undo = thread.blockedByMe;
+          if (!undo && !confirm("Block @" + peer.username + "? Neither of you can send messages until unblocked.")) return;
+          setSaving(true);
+          try {
+            await api[undo ? "delete" : "post"]("/blocks/" + peer.id);
+            refresh();
+            dialog.current.close();
+          } catch (e) { setError(problem(e)); }
+          finally { setSaving(false); }
+        }}>{thread.blockedByMe ? "Unblock user" : "Block user"}</button>
+      </dialog>
+    </>
+  );
+}
+
+export default function Chat({ id, user, socket, refresh, rev }) {
   const { online, connected, publish, subscribe, fail } = socket;
   const path = "/conversations/" + id;
   const [loaded, setLoaded] = useState(false),
     [attempt, retry] = useState(0);
-  const { data: thread, error } = useData(path, attempt);
+  const { data: thread, error } = useData(path, rev + ":" + attempt);
+  const lastSetting = useRef(null);
+  const version = useRef(0);
+  const generation = useRef(0);
   const [rows, setRows] = useState([]),
     [more, setMore] = useState(null),
     [busy, setBusy] = useState(false);
@@ -55,7 +147,8 @@ export default function Chat({ id, user, socket, refresh }) {
             ...pending.current,
             id: item.messageId,
             senderId: user.id,
-            createdAt: new Date().toISOString(),
+            createdAt: item.createdAt,
+            expiresAt: item.expiresAt,
             status: "SENT",
             messageType: "TEXT",
           },
@@ -97,6 +190,13 @@ export default function Chat({ id, user, socket, refresh }) {
   useEffect(() => {
     const ctrl = new AbortController();
     async function sync() {
+      const changed = thread && thread.historyVersion !== version.current;
+      if (changed) {
+        generation.current++;
+        latest.current = null;
+        setRows([]);
+        setMore(null);
+      }
       let after = latest.current;
       if (after !== null && !connected && !attempt) return;
       warn("");
@@ -107,6 +207,7 @@ export default function Chat({ id, user, socket, refresh }) {
             signal: ctrl.signal,
           });
           if (ctrl.signal.aborted) return;
+          if (changed) version.current = thread.historyVersion;
           add(data.content);
           setLoaded(true);
           if (connected)
@@ -127,7 +228,24 @@ export default function Chat({ id, user, socket, refresh }) {
     }
     sync();
     return () => ctrl.abort();
-  }, [path, connected, user.id, add, publish, attempt]);
+  }, [path, connected, user.id, add, publish, attempt, thread?.historyVersion]);
+  const nextExpiry = rows.reduce((time, row) =>
+    row.expiresAt ? Math.min(time, Date.parse(row.expiresAt)) : time, Infinity);
+  useEffect(() => {
+    if (!Number.isFinite(nextExpiry)) return;
+    function expire() {
+      const now = Date.now();
+      if (now < nextExpiry) return;
+      setRows(old => old.filter(row => !row.expiresAt || Date.parse(row.expiresAt) > now));
+      refresh();
+    }
+    const timer = setTimeout(expire, Math.max(0, nextExpiry - Date.now()) + 5);
+    document.addEventListener("visibilitychange", expire);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", expire);
+    };
+  }, [nextExpiry, refresh]);
   const last = rows.at(-1)?.id;
   const seen = useCallback(() => {
     if (
@@ -153,12 +271,14 @@ export default function Chat({ id, user, socket, refresh }) {
   async function older() {
     setBusy(true);
     warn("");
+    const started = generation.current;
     const el = list.current,
       oldHeight = el.scrollHeight;
     try {
       const { data } = await api.get(path + "/messages", {
         params: { beforeId: more },
       });
+      if (started !== generation.current) return;
       bottom.current = false;
       add(data.content);
       setMore(data.nextBeforeId);
@@ -212,7 +332,20 @@ export default function Chat({ id, user, socket, refresh }) {
     }, 10000);
     return () => clearTimeout(timer);
   }, [sending]);
-  const peer = thread?.peer;
+  const [settingNotice, notify] = useState("");
+  useEffect(() => {
+    const seconds = thread?.disappearingSeconds;
+    if (seconds == null) return;
+    if (lastSetting.current !== null && lastSetting.current !== seconds)
+      notify(seconds ? "New messages disappear after 24 hours." : "Disappearing messages turned off.");
+    lastSetting.current = seconds;
+  }, [thread?.disappearingSeconds]);
+  const [renamed, setRenamed] = useState(null);
+  const peer = renamed && renamed.thread === thread ? renamed.peer : thread?.peer;
+  const [showProfile, show] = useState(false);
+  const { data: profile, error: bioError } = useData(showProfile && peer ? "/users/" + peer.id : null, rev);
+  const blocked = thread?.blockedByMe || thread?.blockedMe;
+  const chatName = peer?.nickname || peer?.displayName;
   return (
     <div className="chat">
       <header>
@@ -221,11 +354,17 @@ export default function Chat({ id, user, socket, refresh }) {
         </Link>
         {peer && (
           <>
-            <Avatar person={peer} online={online[peer.id]} />
-            <div className="grow">
-              <strong>{peer.displayName}</strong>
+            <div className="identity" onMouseEnter={() => show(true)} onMouseLeave={() => show(false)}>
+              <button className="identity-button" aria-expanded={showProfile}
+                aria-describedby={showProfile ? "chat-bio" : undefined}
+                onFocus={e => { if (e.target.matches(":focus-visible")) show(true); }}
+                onClick={() => show(true)} onBlur={() => show(false)}
+                onKeyDown={e => { if (e.key === "Escape") show(false); }}>
+                <Avatar person={peer} online={!blocked && online[peer.id]} />
+                <span className="grow">
+              <strong>{chatName}{thread.disappearingSeconds ? " · 24h" : ""}</strong>
               <small>
-                {!connected
+                {blocked ? "@" + peer.username : !connected
                   ? "Reconnecting…"
                   : typing
                     ? "Typing…"
@@ -233,7 +372,19 @@ export default function Chat({ id, user, socket, refresh }) {
                       ? "Online"
                       : "@" + peer.username}
               </small>
+                </span>
+              </button>
+              {showProfile && <div className="bio-popover" id="chat-bio" role="tooltip">
+                <div className="profile-card">
+                  <small>{peer.nickname && peer.displayName + " · "}@{peer.username}</small>
+                  <p>{bioError ? "Couldn’t load bio." : !profile ? "Loading bio…" : profile.bio?.trim() || "No bio yet."}</p>
+                </div>
+              </div>}
             </div>
+            <ChatSettings thread={thread} refresh={refresh} peer={peer} path={path} onSaved={(updated) => {
+              setRenamed({ thread, peer: updated });
+              refresh();
+            }} />
           </>
         )}
       </header>
@@ -247,6 +398,7 @@ export default function Chat({ id, user, socket, refresh }) {
           seen();
         }}
       >
+        {settingNotice && <div className="day" role="status">{settingNotice}</div>}
         <Notice error={error || problemText} />
         {error || problemText ? (
           <button
@@ -260,7 +412,7 @@ export default function Chat({ id, user, socket, refresh }) {
         ) : (
           !rows.length && (
             <Empty title="Say hello">
-              Send your first message to {peer.displayName}.
+              Send your first message to {chatName}.
             </Empty>
           )
         )}
@@ -290,10 +442,14 @@ export default function Chat({ id, user, socket, refresh }) {
                 </div>
               )}
               <div className={"bubble " + (mine ? "mine" : "")}>
-                {m.mediaId ? <Attachment item={m} /> : m.content}
+                {m.deletedAt ? <em>{mine ? "You deleted this message." : "This message was deleted."}</em>
+                  : m.mediaId ? <Attachment item={m} /> : m.content}
                 <span className="time">
+                  {m.expiresAt && <span title={"Disappears " + new Date(m.expiresAt).toLocaleString()}>24h</span>}
+                  {m.editedAt && "Edited "}
                   {clock(m.createdAt)}
-                  {mine && m.status && (
+                  <MessageActions message={m} mine={mine} path={path} blocked={blocked} refresh={refresh} />
+                  {mine && !m.deletedAt && m.status && (
                     <span
                       title={m.status}
                       aria-label={m.status}
@@ -312,7 +468,9 @@ export default function Chat({ id, user, socket, refresh }) {
           );
         })}
       </div>
-      <form className="composer" onSubmit={submit}>
+      {blocked ? <div className="p-3 text-center" role="status">
+        {thread.blockedByMe ? "You blocked this user. Open chat settings to unblock." : "This user has blocked you."}
+      </div> : <form className="composer" onSubmit={submit}>
         {peer && (
           <Upload
             id={id}
@@ -344,7 +502,7 @@ export default function Chat({ id, user, socket, refresh }) {
         >
           <Send size={19} />
         </button>
-      </form>
+      </form>}
     </div>
   );
 }

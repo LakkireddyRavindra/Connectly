@@ -1,3 +1,4 @@
+import ChatVisibility from "./ChatVisibility";
 import { useState } from "react";
 import { NavLink, Link } from "react-router-dom";
 import { SquarePen, Image, Video } from "lucide-react";
@@ -11,6 +12,7 @@ function stamp(time) {
     : date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 function Preview({ last, user }) {
+  if (last?.messageType === "DELETED") return "Message deleted";
   if (!last) return "Start a conversation";
   return (
     <>
@@ -29,11 +31,11 @@ function Preview({ last, user }) {
     </>
   );
 }
-export default function Conversations({ user, rev, online }) {
+export default function Conversations({ user, rev, online, refresh }) {
   const [filter, setFilter] = useState("");
   const { data, error } = useData("/conversations", rev);
   const visible = data?.filter(({ peer }) =>
-    (peer.displayName + " " + peer.username)
+    [peer.nickname, peer.displayName, peer.username].join(" ")
       .toLowerCase()
       .includes(filter.trim().toLowerCase()),
   );
@@ -65,11 +67,12 @@ export default function Conversations({ user, rev, online }) {
         )
       )}
       {visible?.map(
-        ({ id, peer, lastMessage: last, unreadCount: count, createdAt }) => (
-          <NavLink className="person thread" key={id} to={"/messages/" + id}>
-            <Avatar person={peer} online={online?.[peer.id]} />
+        ({ id, peer, disappearingSeconds, blockedMe, blockedByMe, lastMessage: last, unreadCount: count, createdAt }) => (
+          <div key={id} className="chat-entry">
+          <NavLink className="person thread" to={"/messages/" + id}>
+            <Avatar person={peer} online={!blockedMe && !blockedByMe && online?.[peer.id]} />
             <div className="grow">
-              <strong>{peer.displayName}</strong>
+              <strong>{peer.nickname || peer.displayName}{disappearingSeconds ? " · 24h" : ""}</strong>
               <small className={count ? "unread" : ""}>
                 <Preview last={last} user={user} />
               </small>
@@ -79,6 +82,8 @@ export default function Conversations({ user, rev, online }) {
               {count > 0 && <b>{count}</b>}
             </div>
           </NavLink>
+          <ChatVisibility id={id} peer={peer} refresh={refresh} />
+          </div>
         ),
       )}
     </>

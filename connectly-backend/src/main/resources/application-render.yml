@@ -1,0 +1,20 @@
+server:
+  port: ${PORT:10000}
+  forward-headers-strategy: framework
+  tomcat:
+    threads:
+      max: 32
+      min-spare: 2
+spring:
+  datasource:
+    url: jdbc:postgresql://${SUPABASE_DB_HOST}:5432/postgres?sslmode=require&currentSchema=connectly,extensions
+    username: postgres.${SUPABASE_PROJECT_REF}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+  flyway:
+    default-schema: connectly
+    schemas: connectly
+  jpa:
+    open-in-view: false

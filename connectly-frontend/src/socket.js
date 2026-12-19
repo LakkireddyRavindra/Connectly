@@ -49,6 +49,7 @@ export function useChatSocket(refresh, conversationId) {
       for (const queue of [
         "messages",
         "acks",
+        "changes",
         "errors",
         "typing",
         "receipts",
@@ -60,7 +61,7 @@ export function useChatSocket(refresh, conversationId) {
           if (queue === "errors") fail(item.message);
           if (queue === "messages")
             publish("delivered", { messageId: item.id });
-          if (queue === "messages" || queue === "acks") refresh();
+          if (queue === "messages" || queue === "acks" || queue === "changes") refresh();
           listeners.current.forEach((fn) => fn(queue, item));
         });
       }

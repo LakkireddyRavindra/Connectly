@@ -146,7 +146,7 @@ export default function App() {
         path="/*"
         element={
           user ? (
-            <Workspace user={user} />
+            <Workspace user={user} setUser={setUser} />
           ) : (
             <Navigate to="/login" replace state={{ from: location.pathname }} />
           )

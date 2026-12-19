@@ -7,10 +7,11 @@ import { Routes, Route, NavLink, Link } from "react-router-dom";
 import { MessagesSquare, UsersRound, Inbox, LogOut } from "lucide-react";
 import { Brand, Art } from "./Brand";
 import { People, Requests } from "./People";
-import { Avatar } from "./ui";
+import Settings from "./Settings";
+import Profile from "./Profile";
 import { logout } from "./api";
 
-export default function Workspace({ user }) {
+export default function Workspace({ user, setUser }) {
   const [rev, refresh] = useReducer((n) => n + 1, 0);
   const id = Number(useMatch("/messages/:id")?.params.id);
   const socket = useChatSocket(refresh, id);
@@ -49,9 +50,11 @@ export default function Workspace({ user }) {
             <Icon size={23} />
           </NavLink>
         ))}
-        <div className="self" title={"@" + user.username}>
-          <Avatar person={user} />
-        </div>
+        <Settings rev={rev} refresh={refresh} />
+        <Profile user={user} onSave={(updated) => {
+          setUser((current) => current?.id === updated.id ? updated : current);
+          refresh();
+        }} />
         <button
           aria-label="Sign out"
           title="Sign out"
@@ -70,7 +73,7 @@ export default function Workspace({ user }) {
           </small>
         )}
         <Routes>
-          <Route path="search" element={<People />} />
+          <Route path="search" element={<People rev={rev} refresh={refresh} />} />
           <Route
             path="requests"
             element={<Requests rev={rev} refresh={refresh} />}
@@ -78,7 +81,7 @@ export default function Workspace({ user }) {
           <Route
             path="*"
             element={
-              <Conversations online={socket.online} user={user} rev={rev} />
+              <Conversations refresh={refresh} online={socket.online} user={user} rev={rev} />
             }
           />
         </Routes>
@@ -96,6 +99,7 @@ export default function Workspace({ user }) {
         {id ? (
           <Chat
             key={id}
+            rev={rev}
             id={id}
             user={user}
             socket={socket}
